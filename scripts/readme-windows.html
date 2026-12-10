@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!--
+  Source for docs/readme-windows-light.png and docs/readme-windows-dark.png,
+  the two-window illustration at the top of README.md. It is a drawing with
+  sample content, not a capture of ChatGPT. Regenerate with headless Chrome
+  from the repository root:
+
+  for theme in light dark; do
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new \
+      --hide-scrollbars --force-device-scale-factor=2 --window-size=1200,520 \
+      --default-background-color=00000000 \
+      --screenshot="$PWD/docs/readme-windows-$theme.png" \
+      "file://$PWD/scripts/readme-windows.html?theme=$theme"
+  done
+-->
+<style>
+  :root {
+    --win: #ffffff;
+    --side: #f6f6f4;
+    --ink: #1b1b1a;
+    --soft: #5f5f5b;
+    --mute: #8e8e89;
+    --line: #dfdfda;
+    --field: #ffffff;
+    --shadow: 0 18px 40px rgba(20, 20, 18, 0.16), 0 2px 6px rgba(20, 20, 18, 0.10);
+    --caption: #57606a;
+    --personal: #1f7a36;
+    --work: #1a56d6;
+  }
+  html[data-theme="dark"] {
+    --win: #1c1c1b;
+    --side: #151514;
+    --ink: #ededea;
+    --soft: #b3b3ae;
+    --mute: #85857f;
+    --line: #33332f;
+    --field: #232322;
+    --shadow: 0 18px 40px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.06);
+    --caption: #9198a1;
+    --personal: #3fa659;
+    --work: #5b8df0;
+  }
+  * { box-sizing: border-box; }
+  html, body { width: 1200px; height: 520px; margin: 0; overflow: hidden; background: transparent; }
+  body { font-family: -apple-system, 'SF Pro Text', 'Helvetica Neue', Arial, sans-serif; color: var(--ink); -webkit-font-smoothing: antialiased; }
+
+  .desk { position: absolute; inset: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 28px; padding: 22px 30px 0; }
+  .col { display: flex; flex-direction: column; align-items: center; gap: 16px; }
+
+  .win { position: relative; display: grid; grid-template-columns: 178px 1fr; grid-template-rows: 44px 1fr; width: 100%; height: 440px; overflow: hidden; background: var(--win); border: 1px solid var(--line); border-top: 3px solid var(--tone); border-radius: 13px; box-shadow: var(--shadow); }
+  .personal { --tone: var(--personal); }
+  .work { --tone: var(--work); }
+
+  .bar { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; padding: 0 14px; border-bottom: 1px solid var(--line); background: var(--side); }
+  .lights { display: flex; gap: 7px; }
+  .lights i { width: 11px; height: 11px; border-radius: 50%; background: #ff5f57; }
+  .lights i:nth-child(2) { background: #febc2e; }
+  .lights i:nth-child(3) { background: #28c840; }
+  .app { font-size: 13px; font-weight: 600; color: var(--soft); }
+  .chip { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; padding: 5px 11px 5px 6px; color: #ffffff; background: var(--tone); border-radius: 999px; font-size: 13px; font-weight: 600; letter-spacing: 0.01em; }
+  html[data-theme="dark"] .chip { color: #0c0c0b; }
+  .chip svg { width: 16px; height: 16px; }
+
+  .side { display: flex; flex-direction: column; padding: 14px 12px 12px; background: var(--side); border-right: 1px solid var(--line); font-size: 13px; }
+  .nav { display: flex; flex-direction: column; gap: 9px; color: var(--soft); }
+  .label { margin: 20px 0 8px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--mute); }
+  .proj { display: flex; flex-direction: column; gap: 4px; }
+  .proj span { padding: 6px 8px; border-radius: 7px; white-space: nowrap; }
+  .proj .on { background: color-mix(in srgb, var(--tone) 14%, transparent); font-weight: 600; }
+  .acct { display: flex; align-items: center; gap: 9px; margin-top: auto; padding-top: 11px; border-top: 1px solid var(--line); }
+  .ava { display: grid; place-items: center; width: 26px; height: 26px; flex: none; border-radius: 50%; color: #ffffff; background: var(--tone); font-size: 12px; font-weight: 700; }
+  html[data-theme="dark"] .ava { color: #0c0c0b; }
+  .acct b { display: block; font-size: 12.5px; font-weight: 600; }
+  .acct small { display: block; font-size: 11.5px; color: var(--mute); }
+
+  .main { display: flex; flex-direction: column; justify-content: center; gap: 22px; padding: 0 34px; }
+  .main h2 { margin: 0; font-size: 25px; font-weight: 500; line-height: 1.22; letter-spacing: -0.015em; text-align: center; }
+  .main h2 em { font-style: normal; color: var(--tone); }
+  .box { padding: 13px 14px 11px; background: var(--field); border: 1px solid var(--line); border-radius: 15px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05); }
+  .box p { margin: 0 0 20px; font-size: 14px; color: var(--mute); }
+  .tools { display: flex; align-items: center; justify-content: space-between; font-size: 12.5px; color: var(--mute); }
+  .send { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--tone); }
+  .send svg { width: 13px; height: 13px; }
+
+  .home { font: 500 14px ui-monospace, 'SF Mono', Menlo, monospace; color: var(--caption); }
+  .home b { font-weight: 600; color: var(--tone); }
+</style>
+</head>
+<body>
+<div class="desk">
+  <div class="col">
+    <div class="win personal">
+      <div class="bar">
+        <span class="lights"><i></i><i></i><i></i></span>
+        <span class="app">ChatGPT</span>
+        <span class="chip"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M2.5 7.5 8 3l5.5 4.5V13h-3.6V9.6H6.1V13H2.5z"/></svg>personal</span>
+      </div>
+      <div class="side">
+        <div class="nav"><span>New chat</span><span>Search</span></div>
+        <div class="label">Projects</div>
+        <div class="proj"><span class="on">personal-site</span><span>recipe-box</span><span>dotfiles</span></div>
+        <div class="acct"><span class="ava">P</span><span><b>Personal account</b><small>Signed in here only</small></span></div>
+      </div>
+      <div class="main">
+        <h2>What should we build in <em>personal-site</em>?</h2>
+        <div class="box"><p>Do anything</p><div class="tools"><span>+</span><span class="send"><svg viewBox="0 0 12 12" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 10V2M2.5 5.5 6 2l3.5 3.5"/></svg></span></div></div>
+      </div>
+    </div>
+    <div class="home">CODEX_HOME=<b>~/.codex-personal</b></div>
+  </div>
+  <div class="col">
+    <div class="win work">
+      <div class="bar">
+        <span class="lights"><i></i><i></i><i></i></span>
+        <span class="app">ChatGPT</span>
+        <span class="chip"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><rect x="2" y="5" width="12" height="8" rx="1.6"/><path d="M6 5V3.4h4V5M2 8.6h12"/></svg>work</span>
+      </div>
+      <div class="side">
+        <div class="nav"><span>New chat</span><span>Search</span></div>
+        <div class="label">Projects</div>
+        <div class="proj"><span class="on">billing-api</span><span>codex-profiles</span><span>infra</span></div>
+        <div class="acct"><span class="ava">W</span><span><b>Work account</b><small>Signed in here only</small></span></div>
+      </div>
+      <div class="main">
+        <h2>What should we build in <em>billing-api</em>?</h2>
+        <div class="box"><p>Do anything</p><div class="tools"><span>+</span><span class="send"><svg viewBox="0 0 12 12" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 10V2M2.5 5.5 6 2l3.5 3.5"/></svg></span></div></div>
+      </div>
+    </div>
+    <div class="home">CODEX_HOME=<b>~/.codex-work</b></div>
+  </div>
+</div>
+<script>
+  document.documentElement.dataset.theme = new URLSearchParams(location.search).get('theme') === 'dark' ? 'dark' : 'light';
+</script>
+</body>
+</html>

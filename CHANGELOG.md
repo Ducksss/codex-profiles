@@ -7,6 +7,11 @@ and this project follows semantic versioning for tagged releases.
 
 ## Unreleased
 
+### Changed
+
+- The README opens with an illustration of two profile windows side by side,
+  with a light and a dark version, and states that benefit in its first line.
+
 ## 1.5.0 - 2026-12-10
 
 ### Added
