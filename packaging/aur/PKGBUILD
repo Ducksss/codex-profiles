@@ -12,7 +12,7 @@ source=(
   "LICENSE-$pkgver::https://raw.githubusercontent.com/Ducksss/codex-profiles/v$pkgver/LICENSE"
 )
 sha256sums=(
-  '5f15caebee7fb18180a60e552f33de1e0d876caae963e1650d80964989f4a69c'
+  '9a491c74475c8343bb3cd9744c6b1b9542629cc9e65646128d9c76df406df969'
   '9ff3b3e5b6a234802d746443539abda82c35d1581a98249b40636dd5acff4364'
 )
 

@@ -332,6 +332,60 @@ FAKE_PS
   rm -rf "$tmp"
 }
 
+# uutils mkdir 0.10, the default on Ubuntu 26.04, lets two racing callers both
+# create the lock directory. The mkdir stand-in always succeeds for that
+# directory, so only the exclusive owner file can keep the two binds apart.
+test_workspace_lock_survives_a_non_exclusive_mkdir() {
+  local tmp config first second fake_bin first_pid second_pid first_status second_status
+  tmp="$(mktemp -d)"
+  tmp="$(cd "$tmp" && pwd -P)"
+  config="$tmp/config"
+  first="$tmp/first"
+  second="$tmp/second"
+  fake_bin="$tmp/bin"
+  mkdir -p "$tmp/home/.codex-first" "$tmp/home/.codex-second" "$first" "$second" "$fake_bin"
+
+  cat > "$fake_bin/mkdir" <<'FAKE_MKDIR'
+#!/usr/bin/env bash
+if [[ "${!#}" == */mutation.lock ]]; then
+  exec "${REAL_MKDIR:?}" -p "$@"
+fi
+exec "${REAL_MKDIR:?}" "$@"
+FAKE_MKDIR
+  cat > "$fake_bin/mv" <<'FAKE_MV'
+#!/usr/bin/env bash
+if [[ "${!#}" == */workspaces.tsv ]]; then
+  sleep 1
+fi
+exec "${REAL_MV:?}" "$@"
+FAKE_MV
+  chmod 755 "$fake_bin/mkdir" "$fake_bin/mv"
+
+  env HOME="$tmp/home" CODEX_PROFILE_CONFIG_HOME="$config" PATH="$fake_bin:$PATH" \
+    REAL_MKDIR="$(command -v mkdir)" REAL_MV="$(command -v mv)" \
+    "$SCRIPT" workspace bind "$first" first > "$tmp/first.out" 2> "$tmp/first.err" &
+  first_pid=$!
+  env HOME="$tmp/home" CODEX_PROFILE_CONFIG_HOME="$config" PATH="$fake_bin:$PATH" \
+    REAL_MKDIR="$(command -v mkdir)" REAL_MV="$(command -v mv)" \
+    "$SCRIPT" workspace bind "$second" second > "$tmp/second.out" 2> "$tmp/second.err" &
+  second_pid=$!
+
+  set +e
+  wait "$first_pid"
+  first_status=$?
+  wait "$second_pid"
+  second_status=$?
+  set -e
+  [[ "$first_status" -eq 0 ]] || fail "first bind failed under a non-exclusive mkdir: $(cat "$tmp/first.err")"
+  [[ "$second_status" -eq 0 ]] || fail "second bind failed under a non-exclusive mkdir: $(cat "$tmp/second.err")"
+  grep -Fqx "$first"$'\t'first "$config/workspaces.tsv" || \
+    fail "a non-exclusive mkdir let the first binding be lost"
+  grep -Fqx "$second"$'\t'second "$config/workspaces.tsv" || \
+    fail "a non-exclusive mkdir let the second binding be lost"
+
+  rm -rf "$tmp"
+}
+
 test_workspace_rejects_unsupported_state_schema() {
   local tmp config workspace fake_codex
   tmp="$(mktemp -d)"
@@ -783,6 +837,7 @@ test_workspace_bind_list_status_and_nested_resolution
 test_workspace_bind_rejects_unsafe_state_and_reports_stale_bindings
 test_workspace_uses_xdg_config_and_manages_guard_mode
 test_workspace_mutations_are_serialized_and_versioned
+test_workspace_lock_survives_a_non_exclusive_mkdir
 test_workspace_rejects_unsupported_state_schema
 test_workspace_run_routes_cli_and_signed_app
 test_workspace_resolution_errors_are_not_treated_as_unbound
