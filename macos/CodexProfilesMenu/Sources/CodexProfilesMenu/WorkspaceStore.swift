@@ -18,12 +18,13 @@ final class WorkspaceStore {
         didSet { notify() }
     }
 
-    var selectedProfile: String? {
-        didSet { notify() }
-    }
-
     private(set) var phase: Phase = .idle
     private(set) var workspaces: [WorkspaceBinding] = []
+    /// Profile colours and symbols from the CLI. Profiles it has not
+    /// reported use their automatic appearance.
+    private(set) var appearances: [String: ProfileAppearance] = [:]
+    private var appearanceWrite: Task<Void, Never>?
+    private var pendingAppearanceWrites = 0
     private(set) var profiles: [String] = []
     private(set) var usage: [String: ProfileUsage] = [:] {
         didSet { if usage != oldValue { onUsageChange?() } }
@@ -33,10 +34,16 @@ final class WorkspaceStore {
     /// Folders whose binding is being changed. Their rows cannot launch until
     /// the CLI reports the outcome, so a stale row never opens the old profile.
     private(set) var changingPaths: Set<String> = []
+    /// Profiles the CLI is removing. It deletes their home, so neither the
+    /// profile nor its workspaces may launch until it reports the outcome.
+    private(set) var removingProfiles: Set<String> = []
     private(set) var guardMode = "off"
     private(set) var isRefreshing = false
     private(set) var launchingID: LaunchTarget.ID?
-    private(set) var statusMessage = "Choose a profile or workspace"
+    private(set) var statusMessage = WorkspaceStore.readyMessage
+    /// Whether the status reports news, such as a launch or a failure,
+    /// rather than the resting prompt that leaves room for key hints.
+    var hasStatusNews: Bool { statusMessage != Self.readyMessage && statusMessage != Self.emptyMessage }
 
     private let client: CLIClient
     private let defaults: UserDefaults
@@ -44,6 +51,10 @@ final class WorkspaceStore {
     private let pinsKey = "workspacePins"
     private var refreshTask: Task<Bool, Never>?
     private var refreshRequested = false
+    /// Whether the refresh in flight reports progress and its outcome in the
+    /// status message. Background passes do not, so they never replace a
+    /// message the person is reading; a reporting caller that joins them does.
+    private var refreshReportsStatus = true
     private var hasLoaded = false
     private var usageTask: Task<Void, Never>?
     private var usageRefreshRequested = false
@@ -60,19 +71,56 @@ final class WorkspaceStore {
     }
 
     var filteredWorkspaces: [WorkspaceBinding] {
-        sortByRecency(workspaces.filter {
-            $0.matches(query) && (selectedProfile == nil || $0.profile == selectedProfile)
-        })
+        sortByRecency(workspaces.filter { $0.matches(query) })
     }
 
+    /// Each profile followed by its own workspaces, pinned first and then most
+    /// recently opened. Workspaces whose profile is missing come last. A
+    /// search keeps this order and lists only matches.
     var filteredTargets: [LaunchTarget] {
-        profiles.map(LaunchTarget.profile).filter {
-            $0.matches(query) && (selectedProfile == nil || $0.profile == selectedProfile)
-        } + filteredWorkspaces.map(LaunchTarget.workspace)
+        let matching = filteredWorkspaces
+        let grouped = profiles.flatMap { profile in
+            [LaunchTarget.profile(profile)].filter { $0.matches(query) }
+                + matching.filter { $0.profile == profile }.map(LaunchTarget.workspace)
+        }
+        return grouped + matching.filter { !profiles.contains($0.profile) }.map(LaunchTarget.workspace)
     }
 
     func isPinned(_ workspace: WorkspaceBinding) -> Bool {
         (defaults.stringArray(forKey: pinsKey) ?? []).contains(workspace.id)
+    }
+
+    /// The profile's colour and symbol as the CLI last reported them, or its
+    /// automatic appearance.
+    func appearance(for profile: String) -> ProfileAppearance {
+        appearances[profile] ?? .automatic(for: profile)
+    }
+
+    /// Saves through the CLI, which the prompt, Raycast and launchers read
+    /// too. The menu shows the choice at once; writes run in order, so quick
+    /// choices cannot land out of order. A refused write reloads what the CLI
+    /// holds rather than guessing. The returned task finishes with the write.
+    @discardableResult
+    func setAppearance(_ appearance: ProfileAppearance?, for profile: String) -> Task<Void, Never> {
+        appearances[profile] = appearance ?? .automatic(for: profile)
+        pendingAppearanceWrites += 1
+        notify()
+        let earlier = appearanceWrite
+        let client = self.client
+        let write = Task { @MainActor in
+            await earlier?.value
+            do {
+                try await client.setAppearance(appearance, for: profile)
+            } catch {
+                statusMessage = error.localizedDescription
+                onError?(statusMessage)
+                if let loaded = try? await client.loadAppearances() { appearances = loaded }
+            }
+            pendingAppearanceWrites -= 1
+            notify()
+        }
+        appearanceWrite = write
+        return write
     }
 
     func usageState(for profile: String) -> UsageState {
@@ -80,7 +128,7 @@ final class WorkspaceStore {
     }
 
     func isChanging(_ target: LaunchTarget) -> Bool {
-        target.workspace.map { changingPaths.contains($0.path) } ?? false
+        removingProfiles.contains(target.profile) || (target.workspace.map { changingPaths.contains($0.path) } ?? false)
     }
 
     /// Whether a row may launch now: available, current and not being changed.
@@ -179,9 +227,10 @@ final class WorkspaceStore {
     }
 
     private func refreshUsageInBackground() async {
-        // A login launch has not listed profiles yet; the menu refreshes the
-        // list whenever it opens.
-        if !hasLoaded { await refresh() }
+        // Each pass lists profiles first, so profiles created or removed
+        // outside the app join or leave the checks while the menu stays closed.
+        // It does so quietly, leaving the footer's message alone.
+        await refresh(quietly: hasLoaded)
         guard !profiles.isEmpty, !Task.isCancelled else { return }
         await refreshUsage()
     }
@@ -199,16 +248,18 @@ final class WorkspaceStore {
     }
 
     @discardableResult
-    func refresh() async -> Bool {
+    func refresh(quietly: Bool = false) async -> Bool {
         if let refreshTask {
             refreshRequested = true
+            if !quietly { refreshReportsStatus = true }
             return await refreshTask.value
         }
 
+        refreshReportsStatus = !quietly
         let task = Task { @MainActor in
             isRefreshing = true
             if !hasLoaded { phase = .loading }
-            statusMessage = "Refreshing profiles…"
+            if refreshReportsStatus { statusMessage = "Refreshing profiles…" }
             notify()
 
             var succeeded = false
@@ -230,23 +281,22 @@ final class WorkspaceStore {
         do {
             async let workspaceResponse = client.loadWorkspaces()
             async let profileResponse = client.loadProfiles()
+            async let appearanceResponse = client.loadAppearances()
             let (response, loadedProfiles) = try await (workspaceResponse, profileResponse)
+            // Appearance only decorates: a failed read keeps what is shown,
+            // and a write in flight is not overwritten by an older reading.
+            if let loaded = try? await appearanceResponse, pendingAppearanceWrites == 0 { appearances = loaded }
             workspaces = response.bindings
             profiles = loadedProfiles
             usage = usage.filter { profiles.contains($0.key) }
             guardMode = response.guardMode
-            if let selectedProfile, !profiles.contains(selectedProfile) {
-                self.selectedProfile = nil
-            }
             hasLoaded = true
             phase = .ready
-            statusMessage = profiles.isEmpty && workspaces.isEmpty
-                ? "Create a profile to get started"
-                : "Choose a profile or workspace"
+            if refreshReportsStatus { statusMessage = restingMessage }
             return true
         } catch {
             if !hasLoaded { phase = .failed(error.localizedDescription) }
-            statusMessage = "Could not refresh: \(error.localizedDescription)"
+            if refreshReportsStatus { statusMessage = "Could not refresh: \(error.localizedDescription)" }
             return false
         }
     }
@@ -285,6 +335,45 @@ final class WorkspaceStore {
         } catch {
             statusMessage = error.localizedDescription
             onError?(statusMessage)
+            return false
+        }
+    }
+
+    /// Deletes the profile's Codex home and bindings through the CLI. The
+    /// profile and its workspaces cannot launch meanwhile, and their pins and
+    /// recents go with it. default is the stock ~/.codex, so only the CLI
+    /// removes it.
+    @discardableResult
+    func removeProfile(_ profile: String) async -> Bool {
+        guard profile != "default" else {
+            showMessage("The default profile can only be removed from the CLI")
+            return false
+        }
+        guard !removingProfiles.contains(profile) else { return false }
+        let bound = workspaces.filter { $0.profile == profile }
+        let paths = bound.map(\.path)
+        guard beginChanging(paths) else { return false }
+        removingProfiles.insert(profile)
+        defer {
+            removingProfiles.remove(profile)
+            endChanging(paths)
+        }
+        statusMessage = "Removing \(profile)…"
+        notify()
+        defer { notify() }
+
+        do {
+            try await client.removeProfile(profile)
+            bound.forEach(forget)
+            workspaces.removeAll { $0.profile == profile }
+            profiles.removeAll { $0 == profile }
+            return await refreshAfterMutation("Removed \(profile)")
+        } catch {
+            statusMessage = error.localizedDescription
+            onError?(statusMessage)
+            // remove deletes the home before the bindings, so a late failure
+            // can leave both changed; show what the CLI now holds.
+            await refresh(quietly: true)
             return false
         }
     }
@@ -420,6 +509,10 @@ final class WorkspaceStore {
             showMessage(target.workspace?.availabilityReason ?? "Profile is unavailable")
             return false
         }
+        if removingProfiles.contains(target.profile) {
+            showMessage("\(target.profile) is being removed.")
+            return false
+        }
         if let workspace = target.workspace, changingPaths.contains(workspace.path) {
             showMessage("\(workspace.name) is being updated. Try again when it finishes.")
             return false
@@ -449,20 +542,36 @@ final class WorkspaceStore {
     }
 
     #if TESTING
+    /// A unique defaults suite for a test or preview. Removing its domain
+    /// still leaves an empty plist in the real ~/Library/Preferences (HOME
+    /// does not move it), so the suite carries the run's
+    /// PROFILE_TEST_DEFAULTS_RUN tag for the test script to sweep afterwards.
+    nonisolated static func testSuiteName(_ name: String) -> String {
+        let run = ProcessInfo.processInfo.environment["PROFILE_TEST_DEFAULTS_RUN"].map { ".\($0)" } ?? ""
+        return "\(name)\(run).\(UUID().uuidString)"
+    }
+
     func loadPreview(_ bindings: [WorkspaceBinding], profiles previewProfiles: [String]? = nil, usage previewUsage: [String: ProfileUsage] = [:],
-                     readingUsage previewReading: Set<String> = [], changingPaths previewChanging: Set<String> = []) {
+                     readingUsage previewReading: Set<String> = [], changingPaths previewChanging: Set<String> = [],
+                     appearances previewAppearances: [String: ProfileAppearance] = [:]) {
         workspaces = bindings
+        appearances = previewAppearances
         profiles = Array(Set(previewProfiles ?? bindings.filter(\.profileExists).map(\.profile))).sorted()
-        usage = previewUsage
+        // Like refreshUsage, settle readings before usage observers run.
         readingUsage = previewReading
+        usage = previewUsage
         changingPaths = previewChanging
         guardMode = "warn"
         hasLoaded = true
         phase = .ready
-        statusMessage = profiles.isEmpty && bindings.isEmpty ? "Create a profile to get started" : "Choose a profile or workspace"
+        statusMessage = restingMessage
         notify()
     }
     #endif
+
+    private static let readyMessage = "Choose a profile or workspace"
+    private static let emptyMessage = "Create a profile to get started"
+    private var restingMessage: String { profiles.isEmpty && workspaces.isEmpty ? Self.emptyMessage : Self.readyMessage }
 
     private func notify() {
         onChange?()

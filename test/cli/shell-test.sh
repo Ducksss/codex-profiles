@@ -167,7 +167,7 @@ test_completions_generate_shell_scripts() {
   for shell in bash zsh fish; do
     run_cmd "$SCRIPT" completions "$shell"
     assert_status 0
-    assert_contains 'app app-instance cli login init setup detach remove launcher workspace run status usage path env use logs clone-config list doctor completions shell-init upgrade version help'
+    assert_contains 'app app-instance cli login init setup detach remove appearance launcher menu workspace run status usage path env use logs clone-config list doctor completions shell-init upgrade version help'
     assert_contains '--share-with'
     assert_contains '--prompt --completions'
     assert_contains '--instance --rebuild'
@@ -237,6 +237,17 @@ test_env_warns_to_stderr_without_polluting_stdout_when_uninitialized() {
   [[ "$out" == "export CODEX_HOME='$tmp/home/.codex-ghost'"* ]] || fail "env stdout must carry eval-safe export lines"
   [[ "$out" != *"not initialized"* ]] || fail "env stdout must stay eval-safe (warning must not land on stdout)"
   [[ "$err" == *"profile 'ghost' is not initialized"* ]] || fail "env should warn on stderr for an uninitialized profile"
+
+  # A symlinked home would select another profile's auth and sessions.
+  mkdir -p "$tmp/home/.codex"
+  ln -s "$tmp/home/.codex" "$tmp/home/.codex-alias"
+  set +e
+  out="$(env HOME="$tmp/home" "$SCRIPT" env alias 2> "$tmp/err")"
+  status=$?
+  set -e
+  [[ "$status" -eq 1 ]] || fail "env selected a symlinked profile home"
+  [[ -z "$out" ]] || fail "env emitted exports for a symlinked profile home: $out"
+  grep -Fq "Refusing symlinked profile home" "$tmp/err" || fail "env did not explain the symlinked home"
 
   rm -rf "$tmp"
 }

@@ -4,8 +4,9 @@ The native menu-bar companion bundles the existing `codex-profile` engine.
 It runs on macOS 13 or newer, on Apple silicon and Intel. It requires neither
 Swift nor a separate `codex-profile` installation on the user's Mac.
 
-Drag **Codex Profiles.app** to **Applications**, open it, and choose
-**Open** beside an existing profile. If none exists, choose **Create profile…**
+Install it with `codex-profile menu install`, which builds it on your Mac
+([details](#install-on-this-mac)), or drag a build of **Codex Profiles.app**
+to **Applications**. Open it and click an existing profile. If none exists, choose **Create profile…**
 and enter a name such as `work` or `personal`. A project folder is not required.
 The app opens its menu when you launch it. **New profile…** is also in its gear
 menu. **Add workspace…** optionally binds a project folder to a profile for a
@@ -30,25 +31,54 @@ a server-side account boundary.
 
 ## Menu and keyboard
 
-The menu uses system search, a profile filter and a ChatGPT/Terminal
-destination control. Profiles appear first and can open without a folder.
-Pinned projects follow; other projects follow their last successful launch.
-Workspace rows show the project name, profile and folder,
-with an explicit **Open** button and an actions menu. Missing folders and
-profiles show the reason and retain actions for repair or removal. Refresh
+The menu is a single search field above a list. Each profile leads its own
+group and opens without a folder. Its projects sit beneath it on one line
+each, with the folder path: pinned projects first, then the rest by their
+last successful launch. Projects whose profile is missing follow the groups.
+Click a row to open it; its ⋯ actions button appears on hover or selection,
+and right-click shows the same actions. Missing folders and profiles show the
+reason, keep their actions visible and offer **Locate…** for a moved folder. Refresh
 failures preserve loaded content while retaining committed binding changes.
 While a binding change is in progress, its row shows **Updating…** and cannot
 open, so it never launches the previous profile.
 
 Every row's actions menu offers **Open in ChatGPT** and **Open in Terminal**,
-which use that destination once without changing the default. Profile rows
-also offer **Add workspace…** for that profile and **Sign in to Codex CLI…**.
+which use that destination once without changing the default. **Return opens
+in** in the gear menu sets the default; ChatGPT is the default until you
+change it. Profile rows also list each Codex window with its reset time, and
+offer **Add workspace…** for that profile, **Appearance…** and **Sign in to
+Codex CLI…**.
+
+Named profiles also offer **Remove profile…**. Type the profile's name to
+enable **Remove profile**, which runs `codex-profile remove`: it permanently
+deletes the profile's Codex home, with its Codex and ChatGPT window sign-ins,
+sessions and settings, and removes its workspace bindings. Close the profile's
+ChatGPT window first. `default` is the stock `~/.codex`, so only the CLI
+removes it. A profile that still has a launcher, or whose configuration other
+profiles share, is kept and the menu shows the CLI's reason.
+
+Each profile has a coloured tile. New profiles get a colour from their name,
+with `default` in graphite, and show their initial. **Appearance…** lets you
+choose one of eight colours and twelve symbols; changes apply at once and
+**Done** or Escape returns to the list. Red, orange and yellow are left out
+because they mean low quota. The choice is saved with `codex-profile
+appearance`, so the shell prompt, Raycast and new launchers use the same
+colour.
 Actions that cannot apply, such as revealing a missing folder, are disabled.
 
-Search receives focus when the menu opens. ↑/↓ selects available profiles or
-projects; Return opens the selection, or the first available search result.
-⌘1–9 opens the corresponding visible row, ⌘K focuses search, and ⌘R refreshes.
-Escape clears search before closing. Successful launches close the popover.
+Search receives focus when the menu opens. Typing selects the first
+available match. ↑/↓ selects available profiles or projects; Return opens the
+selection, or the first available row, and ⌘Return opens it in the other
+destination, as ⌘-click does. The footer says which destination each key
+uses. ⌘1–9 opens the corresponding visible row, ⌘K focuses search, and ⌘R
+refreshes. Escape clears search before closing. Successful launches close the
+popover.
+
+**Keyboard shortcut ⌃⌥⌘P** in the gear menu opens the menu from any app. It
+is off by default because a global shortcut takes those keys from every other
+app; if another app already uses them, the app says so and leaves it off. It
+needs no Accessibility permission. P is whichever key types P in your keyboard
+layout, so Dvorak and Colemak work too.
 
 Profile-only launches start in the home directory. Adding a project shortcut
 is a separate action; creating a profile never opens a folder picker unless
@@ -56,15 +86,20 @@ you explicitly started **Add workspace…**.
 
 ## Codex usage beside each profile
 
-The **Codex left** column shows the percentage remaining in each reported
-quota window, with a small meter beside it. Window labels come from the
-response: for example, `5h` and `7d`, or `15m` when that is the actual
-duration. At 25% or less a meter turns orange, and at 10% or less it and its
-number turn red; the number always carries the value. A low window also
-replaces the row's description with its reset time, such as
-`5h limit low · resets in 1h 12m`. Hover a reading for each reset time and
-when it was checked. Missing limits show **Unavailable**; expired readings
-show a dash until refreshed. Neither state disables **Open**.
+Each profile row shows its tightest reported quota window: the percentage
+remaining, the window's duration, such as `5h left`, and a ring filled with
+the remaining share. Window labels come from the response: for example, `5h`
+and `7d`, or `15m` when that is the actual duration. At 25% or less the ring
+and number turn orange, and at 10% or less they turn red; the number always
+carries the value. A low window also replaces the row's description with its
+reset time, such as `5h limit low · resets in 1h 12m`. When another profile
+has at least half of the same window left in a fresh reading, the row names it
+instead, such as `5h limit low · personal has 70%`; the app never switches for
+you. The profile's ⋯ menu
+lists every window with its remaining share and reset time, and when it was
+checked; hover a reading for the same detail. Missing limits show
+**Unavailable**; expired readings show a dash until refreshed. Neither state
+prevents opening the profile.
 
 Usage belongs to each profile's **Codex CLI** sign-in. Desktop sign-in can
 use a different account; the companion does not compare accounts. Sign in
@@ -103,6 +138,12 @@ stays an upper bound on what is left: the badge never overstates the remaining
 quota, but a profile can run lower than it shows until the next reading. The
 icon needs no permission and starts no reads of its own.
 
+**Quota in menu bar** in the gear menu shows the lowest remaining percentage
+across your profiles beside the icon, such as `7%`, even when nothing is low.
+It is off by default. While it is on, the app checks usage about every five
+minutes, like alerts, so the figure stays current; it needs no notification
+permission and never switches profiles.
+
 **Low-quota alerts** in the gear menu adds macOS notifications. It is off by
 default, and macOS asks for notification permission only when you turn it on.
 If notifications are not allowed, alerts stay off and the app explains how to
@@ -124,11 +165,13 @@ profile has at least 50% of the same window left in a reading under 15
 minutes old, it also says so, for example `personal has 70% left.` Clicking
 the notification opens the menu.
 
-While alerts are on, the app checks usage about every five minutes through
-the same reader, cache, two-reader limit, deadlines and process cleanup.
-Checks stop when alerts are turned off or the app quits, and no reader starts
-when no profile is initialized. A login launch lists profiles once; profiles
-created outside the app join the checks the next time the menu opens.
+While alerts or **Quota in menu bar** are on, the app checks usage about
+every five minutes through the same reader, cache, two-reader limit,
+deadlines and process cleanup. Checks stop when both are off or the app
+quits, and no reader starts when no profile is initialized. Each check lists
+profiles first, so profiles created or removed outside the app join or leave
+the checks without opening the menu. Once profiles have loaded, these checks
+leave the menu's status line alone.
 
 The app never switches profiles or accounts for you. It shows the numbers
 and you choose which profile to open. This is deliberate: Codex Profiles
@@ -162,8 +205,9 @@ with sample quota values for layout review.
 They use an opaque system backdrop for layout review; live translucency is
 provided by NSPopover and depends on macOS appearance and accessibility settings.
 
-<img src="CodexProfilesMenu/Previews/menu-light.png" width="400" alt="Native profile and workspace menu in light appearance">
-<img src="CodexProfilesMenu/Previews/menu-dark.png" width="400" alt="Native profile and workspace menu in dark appearance">
+<img src="CodexProfilesMenu/Previews/menu-light.png" width="360" alt="Native profile and workspace menu in light appearance">
+<img src="CodexProfilesMenu/Previews/menu-dark.png" width="360" alt="Native profile and workspace menu in dark appearance">
+<img src="CodexProfilesMenu/Previews/menu-appearance.png" width="360" alt="Choosing a profile's colour and symbol in light appearance">
 
 See the [design notes](CodexProfilesMenu/DESIGN.md) for Apple guidance and
 interaction behaviour. Re-render the previews after changing the view:
@@ -171,7 +215,48 @@ interaction behaviour. Re-render the previews after changing the view:
 ```sh
 scripts/macos/render-menu-preview.sh macos/CodexProfilesMenu/Previews/menu-light.png
 scripts/macos/render-menu-preview.sh macos/CodexProfilesMenu/Previews/menu-dark.png --dark
+scripts/macos/render-menu-preview.sh macos/CodexProfilesMenu/Previews/menu-appearance.png --appearance
 ```
+
+## Install on this Mac
+
+There is no signed download yet. `codex-profile menu install` builds the app
+on the Mac that will run it, with no clone:
+
+```sh
+brew install Ducksss/tap/codex-profile   # or any other CLI installation
+codex-profile menu install
+```
+
+It needs the Xcode Command Line Tools (`xcode-select --install`), not Xcode,
+and takes a few minutes. The command builds the immutable GitHub Release that
+matches the CLI running it, using that release's own
+`scripts/macos/build-menu-app.sh`, so the app and its bundled `codex-profile`
+are the same version as your CLI. It installs into `/Applications`, or
+`~/Applications` when `/Applications` is not writable, and replaces an
+existing copy in either folder in place. Quit the app from its gear menu
+first: the command refuses to replace a copy that is running. `--dir` chooses
+another folder and `--dry-run` prints the plan. See the [command reference](../USAGE.md#use-the-macos-menu-bar-app)
+for every check it makes.
+
+- **Gatekeeper.** macOS assesses an app when it opens only if the app carries
+  the `com.apple.quarantine` attribute, which browsers and other downloaders
+  add. Compiling on this Mac adds none, so the app opens without the "cannot
+  be verified" prompt even though it is not notarised. The build is only
+  ad hoc signed by the linker, so a copy moved to another Mac through a
+  download, AirDrop or a disk image is quarantined there and blocked. The
+  command never signs the app, removes attributes or calls `spctl`.
+- **Open at Login.** The toggle registers the running copy with
+  `SMAppService.mainApp`, so turn it on from the installed copy and keep the
+  app in that folder. Rerunning `menu install` replaces the app at the same
+  path instead of adding a second copy.
+- **Permissions after a rebuild.** A local build has no Developer ID, so macOS
+  identifies it by its code hash. After a rebuild, macOS may ask again to let
+  it control Terminal.
+- **Bundled CLI.** `menu install` checks that the app's
+  `Contents/Resources/bin/codex-profile` is byte-identical to the release's
+  `bin/codex-profile` before installing. Upgrading the CLI later does not
+  update the app; run `menu install` again.
 
 ## Build locally
 
@@ -187,8 +272,8 @@ and creates a compressed, read-only DMG with an Applications shortcut:
 
 ```text
 build/macos/Codex Profiles.app
-build/macos/Codex-Profiles-1.3.0-universal.dmg
-build/macos/Codex-Profiles-1.3.0-universal.dmg.sha256
+build/macos/Codex-Profiles-1.5.0-universal.dmg
+build/macos/Codex-Profiles-1.5.0-universal.dmg.sha256
 ```
 
 `make menu-app` builds just the app. `MENU_APP_BUILD_DIR` changes the output
@@ -196,8 +281,9 @@ directory. Bundle versions are taken from the bundled CLI. The canonical
 `make check` discovers the native and DMG tests automatically; native builds
 are skipped on hosts without macOS and Swift.
 
-The default build is unsigned and intended for development. It is not a
-public release and will not pass the normal Gatekeeper distribution checks.
+The default build is unsigned and intended for the Mac that built it. It is
+not a public release and will not pass the normal Gatekeeper distribution
+checks once it is downloaded elsewhere.
 
 ## Sign and notarise a release
 

@@ -14,12 +14,15 @@ struct CodexProfilesMenuTests {
         try await testRefreshPreservesContentAndSerializesRequests()
         try await testMutationsAndLaunchResults()
         try await testInFlightChangesBlockStaleLaunches()
+        try await testProfileRemovalBlocksLaunchesAndRefreshesAfterFailure()
         try await testProfileOnlyLaunches()
         testTerminalPermissionErrorsAreActionable()
         testProfileNames()
+        testProfileAppearanceContrast()
         try await testProcessDrainsBothStreams()
         try await testProcessTerminationAndLaunchFailure()
         try await testCreatesAndBindsWithRealCLI()
+        try await testRemovesProfileWithRealCLI()
         try await testErrorsRemainActionable()
         try await testTerminalCommandsPreserveArguments()
         try await UsageTests.run()
@@ -89,16 +92,32 @@ struct CodexProfilesMenuTests {
 
     private static func testTerminalScriptQuotesRuntimeArgumentsInsteadOfInterpolatingThem() {
         let script = CLIClient.terminalAppleScript
+        let command = CLIClient.terminalLaunchCommand(toolPath: "/Users/test/bin/codex-profile", profile: "work", workspacePath: "/Users/test/My App")
 
-        expect(script.contains("quoted form of workspacePath"), "workspace path is not shell quoted")
-        expect(script.contains("quoted form of toolPath"), "tool path is not shell quoted")
-        expect(script.contains("quoted form of profileName"), "profile is not shell quoted")
+        expect(script.contains("do script (item 1 of argv)"), "Terminal does not run the argument command")
+        expect(command == "cd '/Users/test/My App' && exec '/Users/test/bin/codex-profile' cli 'work'", "launch command is not shell quoted")
         expect(!script.contains("/Users/test"), "runtime path was interpolated into AppleScript")
     }
 
     private static func testParsesProfiles() {
         let profiles = CLIClient.parseProfiles(Data("default\npersonal\nwork\n".utf8))
         expect(profiles == ["default", "personal", "work"], "profiles were not parsed")
+    }
+
+    /// White symbols sit on every profile colour, so each must keep the
+    /// WCAG 4.5:1 contrast for normal text that the initial needs.
+    private static func testProfileAppearanceContrast() {
+        func linear(_ value: Double) -> Double { value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4) }
+        for colour in ProfileAppearance.Colour.allCases {
+            let (red, green, blue) = colour.components
+            let luminance = 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
+            let contrast = 1.05 / (luminance + 0.05)
+            expect(contrast >= 4.5, "white on \(colour.rawValue) has \(contrast):1 contrast, below 4.5:1")
+        }
+        expect(ProfileAppearance.automatic(for: "default") == ProfileAppearance(colour: .graphite, symbol: .monogram)
+            && ProfileAppearance.automatic(for: "client-a") == ProfileAppearance.automatic(for: "client-a")
+            && ProfileAppearance.automatic(for: "client-a").colour != .graphite,
+            "automatic colours must be stable, graphite only for default")
     }
 
     private static func testProfileNames() {
@@ -142,7 +161,7 @@ struct CodexProfilesMenuTests {
             throw CLIClientError.commandFailed("Tests require an isolated HOME and PROFILE_TEST_CLI.")
         }
         let client = CLIClient(executableURL: URL(fileURLWithPath: cliPath))
-        let suite = "CodexProfilesMenuTests.realCLI." + UUID().uuidString
+        let suite = WorkspaceStore.testSuiteName("CodexProfilesMenuTests.realCLI")
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
         let store = WorkspaceStore(client: client, defaults: defaults)
@@ -152,6 +171,28 @@ struct CodexProfilesMenuTests {
         expect(created && store.profiles == ["work-main"], "profile creation did not refresh the GUI")
         expect(store.workspaces.isEmpty && store.filteredTargets == [.profile("work-main")],
             "creating a profile must immediately make it launchable without binding a folder")
+        // Appearances live with the CLI, which must agree with the app on the
+        // automatic choice and keep a chosen one for every tool.
+        for name in ["personal", "client-a", "z"] { _ = await store.createProfile(name) }
+        let automaticFromCLI = try await client.loadAppearances()
+        expect(["work-main", "personal", "client-a", "z"].allSatisfy { automaticFromCLI[$0] == .automatic(for: $0) },
+            "the CLI and the app must pick the same automatic appearance")
+        let chosen = ProfileAppearance(colour: .teal, symbol: .flask)
+        await store.setAppearance(chosen, for: "work-main").value
+        let reopened = WorkspaceStore(client: client, defaults: defaults)
+        _ = await reopened.refresh()
+        expect(reopened.appearance(for: "work-main") == chosen, "a chosen appearance must persist through the CLI")
+        await store.setAppearance(nil, for: "work-main").value
+        _ = await reopened.refresh()
+        expect(reopened.appearance(for: "work-main") == .automatic(for: "work-main"), "a reset must reach the CLI")
+        await store.setAppearance(chosen, for: "missing-profile").value
+        expect(store.appearance(for: "missing-profile") == .automatic(for: "missing-profile") && store.statusMessage.contains("not initialized"),
+            "a refused write must show the CLI's reason and fall back to what the CLI holds")
+        for name in ["personal", "client-a", "z"] {
+            _ = try await ProcessRunner().run(executableURL: URL(fileURLWithPath: cliPath), arguments: ["remove", name, "--yes"])
+        }
+        _ = await store.refresh()
+
         let profileHome = URL(fileURLWithPath: home).appendingPathComponent(".codex-work-main")
         let permissions = try FileManager.default.attributesOfItem(atPath: profileHome.path)[.posixPermissions] as? NSNumber
         expect(permissions?.intValue == 0o700, "created profile is not private")
@@ -193,6 +234,40 @@ struct CodexProfilesMenuTests {
         expect(recents?[moved.id] == 123.0 && recents?[previous.id] == nil, "real relocation lost recent preferences")
     }
 
+    private static func testRemovesProfileWithRealCLI() async throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard let cliPath = environment["PROFILE_TEST_CLI"], let home = environment["HOME"],
+              home.hasPrefix(environment["PROFILE_TEST_TMP"] ?? "missing") else {
+            throw CLIClientError.commandFailed("Tests require an isolated HOME and PROFILE_TEST_CLI.")
+        }
+        let client = CLIClient(executableURL: URL(fileURLWithPath: cliPath))
+        let suite = WorkspaceStore.testSuiteName("CodexProfilesMenuTests.removeProfile")
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = WorkspaceStore(client: client, defaults: defaults)
+        let created = await store.createProfile("short-lived")
+        let folder = URL(fileURLWithPath: home).appendingPathComponent("short-lived project")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let bound = await store.bindWorkspace(path: folder.path, profile: "short-lived")
+        expect(created && bound, "the profile to remove was not set up")
+        let workspace = store.workspaces.first { $0.profile == "short-lived" }!
+        store.togglePin(workspace)
+
+        let removed = await store.removeProfile("short-lived")
+        let remaining = try await client.loadWorkspaces().bindings
+        expect(removed && store.statusMessage == "Removed short-lived" && !store.profiles.contains("short-lived")
+            && !store.workspaces.contains { $0.profile == "short-lived" } && !remaining.contains { $0.profile == "short-lived" },
+            "removal must drop the profile and its bindings from the CLI and the menu")
+        expect(!FileManager.default.fileExists(atPath: URL(fileURLWithPath: home).appendingPathComponent(".codex-short-lived").path),
+            "removal must delete the profile's Codex home")
+        expect(!store.isPinned(workspace) && store.changingPaths.isEmpty, "removal must forget the profile's pins and release its workspaces")
+
+        let defaultRemoved = await store.removeProfile("default")
+        expect(!defaultRemoved && store.profiles.contains("default")
+            && FileManager.default.fileExists(atPath: URL(fileURLWithPath: home).appendingPathComponent(".codex").path),
+            "the menu must never remove default, the stock ~/.codex")
+    }
+
     private static func testErrorsRemainActionable() async throws {
         let failure = try executable("failure", body: "printf 'Cannot create directory: choose another profile\\n' >&2\nexit 7\n")
         let store = WorkspaceStore(client: CLIClient(executableURL: failure))
@@ -202,6 +277,17 @@ struct CodexProfilesMenuTests {
         expect(!created, "failed profile creation reported success")
         expect(presentedError == "Cannot create directory: choose another profile", "native alert lost the remedy")
         expect(store.statusMessage == presentedError, "footer lost the full error")
+
+        // The CLI refuses a profile with a launcher or dependants; the menu keeps it and shows why.
+        let refusal = try executable("remove-refusal", body: "printf 'Cannot remove work: run launcher remove first\\n' >&2\nexit 1\n")
+        let refusingStore = WorkspaceStore(client: CLIClient(executableURL: refusal))
+        refusingStore.loadPreview([WorkspaceBinding(path: "/tmp/kept", profile: "work", pathExists: true, profileExists: true)], profiles: ["work"])
+        var refusalError: String?
+        refusingStore.onError = { refusalError = $0 }
+        let removed = await refusingStore.removeProfile("work")
+        expect(!removed && refusingStore.profiles == ["work"] && refusingStore.workspaces.count == 1 && refusingStore.changingPaths.isEmpty,
+            "a refused removal must keep the profile and release its workspaces")
+        expect(refusalError == "Cannot remove work: run launcher remove first", "a refused removal lost the CLI's remedy")
         await expectFailure({ _ = try await CLIClient(executableURL: nil).loadProfiles() }, containing: "could not be found")
 
         let refreshFailure = try executable("refresh-failure", body: """
@@ -219,37 +305,54 @@ struct CodexProfilesMenuTests {
 
     private static func testTerminalCommandsPreserveArguments() async throws {
         let probe = try executable("tool ' \"$HOME\" `echo bad` ;", body: "printf '%s\\n' \"$PWD\" \"$@\"\n")
-        let folder = probe.deletingLastPathComponent().appendingPathComponent("folder ' \"$HOME\" $(echo bad) ;")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        for (script, command, arguments) in [
-            (CLIClient.terminalAppleScript, "launchCommand", [probe.path, "work-main", folder.path]),
-            (CLIClient.terminalLoginAppleScript, "loginCommand", [probe.path, "default"]),
-        ] {
-            let commandScript = script.replacingOccurrences(
-                of: "tell application \"Terminal\"\n        activate\n        do script \(command)\n    end tell",
-                with: "return \(command)"
+        let parent = probe.deletingLastPathComponent()
+        // fish reads \' and \\ inside single quotes as escapes; neither may end
+        // the quoted path or run the rest of it as a command.
+        let folders = [
+            "folder ' \"$HOME\" $(echo bad) ;",
+            "fish \\'; touch INJECTED; #",
+            "double \\\\ slash",
+            "trailing \\",
+        ].map { parent.appendingPathComponent($0) }
+        for folder in folders {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        }
+        let shells = ["/bin/sh", "/bin/zsh", "/bin/bash", "/opt/homebrew/bin/fish", "/usr/local/bin/fish"]
+            .filter { FileManager.default.isExecutableFile(atPath: $0) }
+        var commands = folders.map {
+            (CLIClient.terminalLaunchCommand(toolPath: probe.path, profile: "work-main", workspacePath: $0.path), Optional($0))
+        }
+        commands.append((CLIClient.terminalLoginCommand(toolPath: probe.path, profile: "default"), nil))
+
+        for (shellCommand, folder) in commands {
+            let commandScript = CLIClient.terminalAppleScript.replacingOccurrences(
+                of: "tell application \"Terminal\"\n        activate\n        do script (item 1 of argv)\n    end tell",
+                with: "return item 1 of argv"
             )
             expect(!commandScript.contains("tell application"), "test would invoke Terminal")
-            let generated = try await ProcessRunner().run(
+            let passed = try await ProcessRunner().run(
                 executableURL: URL(fileURLWithPath: "/usr/bin/osascript"),
-                arguments: ["-e", commandScript] + arguments
+                arguments: ["-e", commandScript, shellCommand]
             )
-            expect(generated.terminationStatus == 0, "AppleScript did not parse")
-            guard let shellCommand = String(data: generated.standardOutput, encoding: .utf8) else {
-                throw CLIClientError.invalidResponse("AppleScript did not return a command")
-            }
-            let executed = try await ProcessRunner().run(
-                executableURL: URL(fileURLWithPath: "/bin/sh"),
-                arguments: ["-c", shellCommand]
-            )
-            expect(executed.terminationStatus == 0, "quoted command could not execute")
-            let output = String(data: executed.standardOutput, encoding: .utf8) ?? ""
-            if command == "launchCommand" {
-                expect(output == "\(folder.path)\ncli\nwork-main\n", "workspace or CLI arguments were shell interpreted")
-            } else {
-                expect(output.hasSuffix("\nlogin\ndefault\n"), "login command arguments changed")
+            expect(passed.terminationStatus == 0, "AppleScript did not parse")
+            expect(String(data: passed.standardOutput, encoding: .utf8) == shellCommand + "\n", "osascript changed the command")
+
+            for shell in shells {
+                let executed = try await ProcessRunner().run(
+                    executableURL: URL(fileURLWithPath: shell),
+                    arguments: ["-c", shellCommand]
+                )
+                expect(executed.terminationStatus == 0, "\(shell) could not execute the quoted command")
+                let output = String(data: executed.standardOutput, encoding: .utf8) ?? ""
+                if let folder {
+                    expect(output == "\(folder.path)\ncli\nwork-main\n", "\(shell) interpreted the workspace or CLI arguments")
+                } else {
+                    expect(output.hasSuffix("\nlogin\ndefault\n"), "\(shell) changed the login command arguments")
+                }
             }
         }
+        expect(!FileManager.default.fileExists(atPath: parent.appendingPathComponent("INJECTED").path), "a shell ran text from a workspace path")
+        expect(!FileManager.default.fileExists(atPath: FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("INJECTED").path), "a shell ran text from a workspace path")
     }
 
     private static func executable(_ name: String, body: String) throws -> URL {
@@ -289,6 +392,9 @@ struct CodexProfilesMenuTests {
         let store = fixture.store()
         expect(await store.refresh(), "store did not refresh")
         expect(store.guardMode == "warn", "workspace guard mode was not retained")
+        expect(!store.hasStatusNews, "a loaded store must rest on its prompt so the footer can show key hints")
+        store.showMessage("Copied workspace path")
+        expect(store.hasStatusNews, "a reported outcome must count as news")
         expect(store.filteredWorkspaces == [gamma, beta, alpha], "recent workspaces were not ordered")
         store.togglePin(alpha)
         expect(store.filteredWorkspaces == [alpha, gamma, beta], "pinned workspace did not precede recents")
@@ -296,13 +402,13 @@ struct CodexProfilesMenuTests {
         await restored.refresh()
         expect(restored.isPinned(alpha), "pin was not persisted")
         expect(restored.filteredWorkspaces == [alpha, gamma, beta], "restored pin ordering differs")
-        restored.selectedProfile = "work"
+        expect(restored.filteredTargets == [.profile("default"), .profile("personal"), .workspace(beta), .profile("work"), .workspace(alpha), .workspace(gamma)],
+            "each profile must lead its own workspaces, pinned first and then most recent")
         restored.query = "ALPHA"
-        expect(restored.filteredWorkspaces == [alpha], "profile and search filters were not combined")
-        restored.query = "beta"
-        expect(restored.filteredWorkspaces.isEmpty, "search bypassed the selected profile")
-        restored.selectedProfile = nil
-        expect(restored.filteredWorkspaces == [beta], "clearing profile filter did not restore search result")
+        expect(restored.filteredWorkspaces == [alpha] && restored.filteredTargets == [.workspace(alpha)],
+            "a search must ignore case and list a match without its unmatched profile")
+        restored.query = "personal"
+        expect(restored.filteredTargets == [.profile("personal"), .workspace(beta)], "a profile search must keep that profile's workspaces")
         restored.query = ""
         restored.togglePin(alpha)
         expect(restored.filteredWorkspaces == [gamma, beta, alpha], "unpin did not restore recency ordering")
@@ -317,7 +423,6 @@ struct CodexProfilesMenuTests {
         try fixture.writeWorkspaces([alpha])
         let store = fixture.store()
         await store.refresh()
-        store.selectedProfile = "work"
         try fixture.write("", to: "hold-refresh")
         try FileManager.default.removeItem(at: fixture.url("refresh-started"))
         let first = Task { await store.refresh() }
@@ -336,16 +441,14 @@ struct CodexProfilesMenuTests {
         expect(firstSucceeded && secondSucceeded, "queued refresh did not finish")
         expect(!FileManager.default.fileExists(atPath: fixture.url("refresh-overlap").path), "workspace loads overlapped")
         expect(try fixture.read("refresh-calls").split(whereSeparator: \.isNewline).count == 3, "overlapping requests did not produce one serial reload")
-        expect(store.selectedProfile == "work", "valid profile filter was cleared")
         try fixture.write("registry unavailable", to: "refresh-error")
         expect(!(await store.refresh()), "failed refresh reported success")
         expect(store.phase == .ready && store.workspaces == [alpha], "failed refresh discarded loaded content")
         expect(!store.isRefreshing && store.statusMessage.contains("registry unavailable"), "refresh error was not visible")
         try FileManager.default.removeItem(at: fixture.url("refresh-error"))
-        store.selectedProfile = "personal"
         try fixture.write("default\nwork\n", to: "profiles")
         await store.refresh()
-        expect(store.selectedProfile == nil, "removed profile filter was retained")
+        expect(store.profiles == ["default", "work"] && !store.filteredTargets.contains(.profile("personal")), "a removed profile was retained")
         try fixture.write("not json", to: "workspaces.json")
         expect(!(await store.refresh()), "invalid JSON was accepted")
         expect(store.workspaces == [alpha] && store.statusMessage.contains("Could not read workspace bindings"), "invalid JSON lost content or useful error")
@@ -455,6 +558,35 @@ struct CodexProfilesMenuTests {
         expect(await store.launch(.workspace(reassigned), in: .chatGPT), "the replacement row must launch once the change finishes")
     }
 
+    private static func testProfileRemovalBlocksLaunchesAndRefreshesAfterFailure() async throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanup() }
+        let alpha = binding("alpha", "work")
+        try fixture.writeWorkspaces([alpha])
+        let store = fixture.store()
+        await store.refresh()
+        try fixture.write("", to: "hold-mutation")
+        let removal = Task { await store.removeProfile("work") }
+        try await waitForFile(fixture.url("mutation-started"))
+        expect(!store.canLaunch(.profile("work")) && !store.canLaunch(.workspace(alpha)) && store.canLaunch(.profile("personal")),
+            "a profile being removed and its workspaces must not launch, while other profiles still can")
+        let argumentsDuringRemoval = try fixture.read("arguments")
+        expect(!(await store.launch(.profile("work"), in: .chatGPT)) && store.statusMessage.contains("being removed"),
+            "a launch of a profile being removed must be refused with a reason")
+        expect(!(await store.removeProfile("work")), "a second removal must wait for the first")
+        expect(try fixture.read("arguments") == argumentsDuringRemoval, "a launch or second removal during removal invoked the CLI")
+        // remove deletes the home before the bindings, so a late failure can leave both changed.
+        try fixture.write("default\npersonal\n", to: "profiles")
+        try fixture.writeWorkspaces([])
+        try fixture.write("Cannot update workspace bindings\n", to: "mutation-error")
+        try FileManager.default.removeItem(at: fixture.url("hold-mutation"))
+        let removed = await removal.value
+        expect(!removed && store.statusMessage == "Cannot update workspace bindings"
+            && store.profiles == ["default", "personal"] && store.workspaces.isEmpty,
+            "a failed removal must keep the CLI's reason and refresh to what the CLI now holds")
+        expect(store.removingProfiles.isEmpty && store.changingPaths.isEmpty, "a finished removal must release the profile and its workspaces")
+    }
+
     private static func testTerminalPermissionErrorsAreActionable() {
         func result(_ message: String) -> CommandResult {
             CommandResult(standardOutput: Data(), standardError: Data(message.utf8), terminationStatus: 1)
@@ -474,9 +606,8 @@ struct CodexProfilesMenuTests {
         expect(await store.refresh(), "profiles could not load without workspace bindings")
         expect(store.filteredTargets == [.profile("default"), .profile("personal"), .profile("work")],
             "all initialized profiles must be offered before any folders are added")
-        store.selectedProfile = "work"
         store.query = "WORK"
-        expect(store.filteredTargets == [.profile("work")], "profile search and filtering must work without folders")
+        expect(store.filteredTargets == [.profile("work")], "profile search must work without folders")
         expect(await store.launch(.profile("work"), in: .chatGPT), "profile-only launch failed")
         expect(try fixture.read("arguments").hasSuffix("app\u{0}work\u{0}\n"),
             "profile launch must not fabricate a workspace argument")
@@ -513,7 +644,7 @@ struct CodexProfilesMenuTests {
 
         init() throws {
             root = FileManager.default.temporaryDirectory.appendingPathComponent("CodexProfilesMenuTests-" + UUID().uuidString)
-            suite = "CodexProfilesMenuTests." + UUID().uuidString
+            suite = WorkspaceStore.testSuiteName("CodexProfilesMenuTests")
             defaults = UserDefaults(suiteName: suite)!
             try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
             try write("default\npersonal\nwork\n", to: "profiles")
@@ -537,7 +668,7 @@ struct CodexProfilesMenuTests {
                 cat "$fixture/workspaces.json"
                 ;;
               list:*) cat "$fixture/profiles" ;;
-              workspace:bind|workspace:unbind)
+              workspace:bind|workspace:unbind|remove:*)
                 touch "$fixture/mutation-started"
                 count=0
                 while [ -f "$fixture/hold-mutation" ] && [ "$count" -lt 500 ]; do

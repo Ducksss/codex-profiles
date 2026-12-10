@@ -29,7 +29,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://github.com/Ducksss/codex-profiles/raw/refs/heads/main/macos/CodexProfilesMenu/Previews/menu-dark.png">
-    <img src="https://github.com/Ducksss/codex-profiles/raw/refs/heads/main/macos/CodexProfilesMenu/Previews/menu-light.png" width="440" alt="Codex Profiles menu bar with personal and work profiles, remaining Codex quota, reset times and pinned project shortcuts.">
+    <img src="https://github.com/Ducksss/codex-profiles/raw/refs/heads/main/macos/CodexProfilesMenu/Previews/menu-light.png" width="360" alt="Codex Profiles menu with default, personal and work profiles, each in its own colour and symbol and showing its remaining Codex quota beside a ring, and project shortcuts nested under their profiles.">
   </picture>
   <br />
   <sub>Actual AppKit view with sample quota values. Light and dark appearance follow macOS.</sub>
@@ -74,18 +74,42 @@ accent colours and accessibility preferences.
 
 ## Getting started
 
-**Build from source for now.** A signed app download is planned. npm and
-Homebrew install the [CLI](#command-line-usage) only.
+**The app is built on your Mac, in one command.** There is no signed download
+yet. `codex-profile menu install` builds the app from its release source and
+installs it, with no clone needed. macOS does not quarantine an app built on
+the same Mac, so Gatekeeper lets it open.
+**Prefer the terminal?** Install the [CLI](#command-line-usage) with
+`brew install Ducksss/tap/codex-profile` or `npm install -g codex-profile`
+and follow its [quick start](#quick-start) on macOS or Linux.
 
 ### Prerequisites
 
 - **macOS 13+**, on Apple silicon or Intel.
 - **Xcode Command Line Tools** with Swift. Install with `xcode-select --install`.
+  Xcode itself is not needed.
 - The official **ChatGPT desktop app** for ChatGPT windows. Terminal launches
   and quota readings need the official **Codex CLI**, installed separately or
   available inside ChatGPT.
 
 ### Installation
+
+```sh
+brew install Ducksss/tap/codex-profile
+codex-profile menu install
+```
+
+Without Homebrew, run `npx -y codex-profile@latest menu install`, or install
+the CLI [another way](#install) first.
+
+The build takes a few minutes. It installs **Codex Profiles.app** in
+**Applications**, or in **~/Applications** if you cannot write to
+Applications, and replaces an earlier copy where it is. Open it from Spotlight
+or Applications. The app bundles the same `codex-profile` version, so it needs
+no separate CLI. After upgrading the CLI, run `codex-profile menu install`
+again to rebuild the app at the new version.
+
+<details>
+<summary>Build from a source checkout instead</summary>
 
 ```sh
 git clone https://github.com/Ducksss/codex-profiles.git
@@ -94,11 +118,12 @@ make menu-app
 open build/macos
 ```
 
-Drag **Codex Profiles.app** to **Applications**, then open it. The app includes
-this project's CLI, so no separate npm or Homebrew installation is needed.
+Drag **Codex Profiles.app** to **Applications**, then open it.
 
-Local builds are unsigned development builds. For a DMG, signing and
-notarisation, see the [macOS build guide](https://github.com/Ducksss/codex-profiles/blob/main/macos/README.md#build-locally).
+</details>
+
+Local builds are unsigned and meant only for the Mac that built them. For a DMG,
+signing and notarisation, see the [macOS build guide](https://github.com/Ducksss/codex-profiles/blob/main/macos/README.md#build-locally).
 
 <a id="menu-bar-app-macos"></a>
 
@@ -109,8 +134,9 @@ notarisation, see the [macOS build guide](https://github.com/Ducksss/codex-profi
 1. Click the menu bar icon. Existing profiles appear automatically.
 2. Choose **New profile…** in the gear menu, or **Create profile…** if the list
    is empty. Give it a name such as `personal` or `work`.
-3. Select **ChatGPT**, click **Open** beside the profile and sign in inside
-   that window when prompted. Choose **Terminal** to start Codex CLI instead.
+3. Click the profile to open it in ChatGPT and sign in inside that window
+   when prompted. ⌘-click it, or press ⌘Return, to start Codex CLI in
+   Terminal instead.
 
 Different names can stay open side by side. Reopening a name keeps its local
 data, and `default` opens your normal ChatGPT session. Enable **Open at Login**
@@ -118,13 +144,22 @@ in the gear menu to keep the app available after you log in.
 
 ### Check quota before opening a profile
 
-**Codex left** shows remaining CLI quota. Low readings turn orange or red
-and show their reset time. Hover for details or press **⌘R** to refresh.
+Each profile shows the remaining CLI quota of its tightest window beside a
+ring. Low readings turn orange or red and show their reset time, and the
+profile's ⋯ menu lists every window. Hover for details or press **⌘R** to
+refresh.
 
 The menu bar icon gains a badge when a profile runs low. Turn on
-**Low-quota alerts** in the gear menu for a notification when a profile
-crosses into low or critical. Alerts are off by default, and the app never
-switches profiles for you.
+**Quota in menu bar** in the gear menu to see the lowest remaining
+percentage beside the icon, or **Low-quota alerts** for a notification when a
+profile crosses into low or critical. Both are off by default, and the app
+never switches profiles for you.
+
+Give each profile its own colour and symbol with **Appearance…** in its ⋯
+menu, or `codex-profile appearance work --color teal`, so work and personal
+are easy to tell apart. The shell prompt, Raycast and new launchers use the
+same colour. To delete a profile you no longer need, use **Remove profile…**
+in its ⋯ menu, or `codex-profile remove <profile>`.
 
 For an unavailable reading, use **Sign in to Codex CLI…** in that profile's
 actions menu, then refresh. Quota follows the profile's **CLI sign-in**.
@@ -135,10 +170,10 @@ for supported accounts and troubleshooting.
 
 ### Open a project with its profile
 
-Choose **Add workspace…**, select a folder and assign a profile. Pin the
-projects you use often, then search and click **Open** to return to them.
-The row's actions menu lets you change the profile, repair a moved folder or
-remove the shortcut. Bindings are local metadata and do not change project files.
+Choose **+**, select a folder and assign a profile. The project appears under
+its profile; pin the ones you use often, then search and click one, or press
+Return, to open it. The row's ⋯ menu, or a right-click, lets you change the
+profile, repair a moved folder or remove the shortcut. Bindings are local metadata and do not change project files.
 
 <details>
 <summary>Keyboard shortcuts and macOS controls</summary>
@@ -146,10 +181,12 @@ remove the shortcut. Bindings are local metadata and do not change project files
 | Shortcut | Action |
 | --- | --- |
 | ↑ / ↓, then Return | Select and open a profile or project |
+| ⌘Return or ⌘-click | Open in the other destination: Terminal, unless the gear menu's **Return opens in** chooses it for Return |
 | ⌘1–9 | Open the corresponding visible row |
 | ⌘K | Focus search |
 | ⌘R | Refresh profiles, projects and quota |
 | Escape | Clear search, then close the menu |
+| ⌃⌥⌘P | Open the menu from any app, once **Keyboard shortcut** is on in the gear menu |
 
 Opening the app again from Finder or Spotlight shows the menu. Terminal
 actions may request macOS Automation permission on first use. The
@@ -204,8 +241,8 @@ codex-profile cli work
 ```
 
 `setup` guides you through profile creation and offers sign-in, project
-binding and shell integration. Optional extras default to no, and shell
-startup changes are shown for approval first. For scripts, use `init`,
+binding, a macOS launcher and shell integration. Sign-in defaults to yes and
+the others to no; shell startup changes are shown for approval first. For scripts, use `init`,
 `login` and `cli` separately.
 
 Install **`codex-profile`** (singular). It provides both `codex-profile` and
@@ -222,17 +259,16 @@ brew install Ducksss/tap/codex-profile
 
 From a source checkout, run `make install`.
 
-The pinned standalone and Nix commands below require the `v1.3.0` release
-tag, which has not been published yet. Use npm, Homebrew or source until then.
+The standalone and Nix commands below are pinned to the `v1.5.0` release.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Ducksss/codex-profiles/v1.3.0/install.sh \
-  | CODEX_PROFILE_VERSION=v1.3.0 sh
+curl -fsSL https://raw.githubusercontent.com/Ducksss/codex-profiles/v1.5.0/install.sh \
+  | CODEX_PROFILE_VERSION=v1.5.0 sh
 ```
 
 ```sh
-nix run github:Ducksss/codex-profiles/v1.3.0
-nix profile install github:Ducksss/codex-profiles/v1.3.0
+nix run github:Ducksss/codex-profiles/v1.5.0
+nix profile install github:Ducksss/codex-profiles/v1.5.0
 ```
 
 Check your installation with `codex-profile doctor`.
@@ -271,14 +307,15 @@ For agent-led setup, use [agent.md](agent.md) or the
 
 ### Platform support
 
-CLI commands work on macOS and Linux. `app` and `launcher create` require
-macOS. Shell integration supports Bash, Zsh and Fish. `NO_COLOR=1` disables
+CLI commands work on macOS and Linux. `app`, `launcher create` and
+`menu install` require macOS. Shell integration supports Bash, Zsh and Fish. `NO_COLOR=1` disables
 terminal colours, and piped help is plain text.
 
 ## Roadmap
 
 - [x] Native menu bar app with profile, quota and project controls.
 - [x] Universal app and DMG builds with signing and notarisation support.
+- [x] One-command local build and install with `codex-profile menu install`.
 - [ ] Published signed and notarised macOS app download.
 
 See the [changelog](CHANGELOG.md) and [open issues](https://github.com/Ducksss/codex-profiles/issues).

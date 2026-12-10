@@ -103,6 +103,56 @@ struct CLIClient: Sendable {
         }.value
     }
 
+    /// Every initialized profile's colour and symbol, chosen or automatic.
+    func loadAppearances() async throws -> [String: ProfileAppearance] {
+        let executableURL = try requiredExecutableURL()
+        return try await Task.detached(priority: .userInitiated) {
+            let result = try await ProcessRunner().run(executableURL: executableURL, arguments: ["appearance", "--json"])
+            guard result.terminationStatus == 0 else {
+                throw CLIClientError.commandFailed(Self.errorMessage(from: result))
+            }
+            return try Self.parseAppearances(result.standardOutput)
+        }.value
+    }
+
+    /// Saves a profile's colour and symbol with the CLI, which the prompt,
+    /// Raycast and launchers also read; nil restores the automatic one.
+    func setAppearance(_ appearance: ProfileAppearance?, for profile: String) async throws {
+        guard Self.isValidProfileName(profile) else { throw CLIClientError.invalidProfileName }
+        let executableURL = try requiredExecutableURL()
+        let choice = appearance.map { ["--color", $0.colour.rawValue, "--symbol", $0.symbol.rawValue] } ?? ["--reset"]
+        try await Task.detached(priority: .userInitiated) {
+            let result = try await ProcessRunner().run(executableURL: executableURL, arguments: ["appearance", profile] + choice)
+            guard result.terminationStatus == 0 else {
+                throw CLIClientError.commandFailed(Self.errorMessage(from: result))
+            }
+        }.value
+    }
+
+    /// Entries naming a colour or symbol this app does not know are skipped,
+    /// so those profiles keep their automatic appearance.
+    static func parseAppearances(_ data: Data) throws -> [String: ProfileAppearance] {
+        struct Entry: Decodable {
+            let profile: String
+            let color: String
+            let symbol: String
+        }
+        struct Response: Decodable { let profiles: [Entry] }
+        let response: Response
+        do {
+            response = try JSONDecoder().decode(Response.self, from: data)
+        } catch {
+            throw CLIClientError.commandFailed("Could not read profile appearances: \(error.localizedDescription)")
+        }
+        var appearances: [String: ProfileAppearance] = [:]
+        for entry in response.profiles {
+            guard let colour = ProfileAppearance.Colour(rawValue: entry.color),
+                  let symbol = ProfileAppearance.Symbol(rawValue: entry.symbol) else { continue }
+            appearances[entry.profile] = ProfileAppearance(colour: colour, symbol: symbol)
+        }
+        return appearances
+    }
+
     func loadProfiles() async throws -> [String] {
         let executableURL = try requiredExecutableURL()
         return try await Task.detached(priority: .userInitiated) {
@@ -160,13 +210,32 @@ struct CLIClient: Sendable {
         }.value
     }
 
+    /// The app asks for the typed name itself, so the CLI's own prompt is skipped.
+    func removeProfile(_ profile: String) async throws {
+        guard Self.isValidProfileName(profile) else { throw CLIClientError.invalidProfileName }
+        let executableURL = try requiredExecutableURL()
+        try await Task.detached(priority: .userInitiated) {
+            let result = try await ProcessRunner().run(
+                executableURL: executableURL,
+                arguments: ["remove", profile, "--yes"]
+            )
+            guard result.terminationStatus == 0 else {
+                throw CLIClientError.commandFailed(Self.errorMessage(from: result))
+            }
+        }.value
+    }
+
     func signInToCLI(_ profile: String) async throws {
         guard Self.isValidProfileName(profile) else { throw CLIClientError.invalidProfileName }
         let executableURL = try requiredExecutableURL()
         try await Task.detached(priority: .userInitiated) {
             let result = try await ProcessRunner().run(
                 executableURL: URL(fileURLWithPath: "/usr/bin/osascript"),
-                arguments: ["-e", Self.terminalLoginAppleScript, executableURL.path, profile]
+                arguments: [
+                    "-e",
+                    Self.terminalAppleScript,
+                    Self.terminalLoginCommand(toolPath: executableURL.path, profile: profile),
+                ]
             )
             guard result.terminationStatus == 0 else {
                 throw CLIClientError.commandFailed(Self.terminalErrorMessage(from: result))
@@ -193,9 +262,12 @@ struct CLIClient: Sendable {
                     arguments: [
                         "-e",
                         Self.terminalAppleScript,
-                        executableURL.path,
-                        target.profile,
-                        target.workspace?.path ?? FileManager.default.homeDirectoryForCurrentUser.path,
+                        Self.terminalLaunchCommand(
+                            toolPath: executableURL.path,
+                            profile: target.profile,
+                            workspacePath: target.workspace?.path
+                                ?? FileManager.default.homeDirectoryForCurrentUser.path
+                        ),
                     ]
                 )
                 guard result.terminationStatus == 0 else {
@@ -210,30 +282,39 @@ struct CLIClient: Sendable {
         return executableURL
     }
 
+    /// The finished shell command travels as an osascript argument, so no
+    /// runtime value is interpolated into AppleScript source.
     static let terminalAppleScript = """
     on run argv
-        set toolPath to item 1 of argv
-        set profileName to item 2 of argv
-        set workspacePath to item 3 of argv
-        set launchCommand to "cd " & quoted form of workspacePath & " && exec " & quoted form of toolPath & " cli " & quoted form of profileName
         tell application "Terminal"
             activate
-            do script launchCommand
+            do script (item 1 of argv)
         end tell
     end run
     """
 
-    static let terminalLoginAppleScript = """
-    on run argv
-        set toolPath to item 1 of argv
-        set profileName to item 2 of argv
-        set loginCommand to "exec " & quoted form of toolPath & " login " & quoted form of profileName
-        tell application "Terminal"
-            activate
-            do script loginCommand
-        end tell
-    end run
-    """
+    static func terminalLaunchCommand(toolPath: String, profile: String, workspacePath: String) -> String {
+        "cd \(shellQuote(workspacePath)) && exec \(shellQuote(toolPath)) cli \(shellQuote(profile))"
+    }
+
+    static func terminalLoginCommand(toolPath: String, profile: String) -> String {
+        "exec \(shellQuote(toolPath)) login \(shellQuote(profile))"
+    }
+
+    /// Terminal runs the command in the user's login shell. AppleScript's
+    /// `quoted form of` is POSIX-only: fish reads `\'` and `\\` inside single
+    /// quotes as escapes, so quotes and backslashes are written outside them.
+    static func shellQuote(_ value: String) -> String {
+        var quoted = "'"
+        for character in value {
+            switch character {
+            case "'": quoted += "'\\''"
+            case "\\": quoted += "'\\\\'"
+            default: quoted.append(character)
+            }
+        }
+        return quoted + "'"
+    }
 
     static func isValidProfileName(_ profile: String) -> Bool {
         profile.range(of: "^[A-Za-z0-9][A-Za-z0-9._-]*$", options: .regularExpression)

@@ -15,13 +15,200 @@ and this project follows semantic versioning for tagged releases.
   `menu_dmg` input, on by default, controls this, and dry runs notarise too.
   `make menu-dmg` also accepts an App Store Connect API key for notarisation.
 
+## 1.5.0 - 2026-11-04
+
+### Added
+
+- Added `codex-profile menu install`, which builds the macOS menu-bar app on
+  your Mac and installs it, with no clone and no signed download. It needs
+  the Xcode Command Line Tools, not Xcode. It builds the immutable GitHub
+  Release that matches the running CLI, so the app bundles the same
+  `codex-profile` version. It installs into `/Applications`, or
+  `~/Applications` when `/Applications` is not writable, replacing an
+  existing copy in place. It fetches only that release's tag, into a
+  temporary folder. It refuses to replace another app or a running copy,
+  warns when another copy stays in the other folder, keeps the installed copy
+  when a build fails, and never signs the app or changes its
+  quarantine attributes; a build made on the same Mac is not quarantined, so
+  Gatekeeper does not block it.
+- Added **Remove profile…** to each named profile's actions in the macOS menu.
+  It asks you to type the profile's name, then runs `codex-profile remove`,
+  which deletes the profile's Codex home, including its ChatGPT window data,
+  and its workspace bindings. `default`, the stock `~/.codex`, is left to the
+  CLI.
+- The terminal profile picker that `cli` and `app` show without a profile now
+  removes the selected profile with Ctrl-X or Delete. It hands the profile to
+  `codex-profile remove`, which asks for the name to be typed, then returns to
+  the updated list; a mismatch or refusal keeps the profile. `default`, the
+  stock `~/.codex`, is not offered.
+
+## 1.4.0 - 2026-11-03
+
+### Added
+
+- Gave each macOS menu profile a colour and symbol. New profiles get a
+  stable colour from their name, with `default` in graphite, and show their
+  initial; **Appearance…** in a profile's actions chooses one of eight
+  colours and twelve symbols, applied at once. The palette leaves out red,
+  orange and yellow, which mean low quota.
+- Added `codex-profile appearance` so a profile's colour and symbol live with
+  the CLI and every tool shows the same ones: the menu-bar app reads and
+  writes them there, `shell-init --prompt` puts a dot in the profile's colour
+  before `[codex:<profile>]` (omitted with `NO_COLOR`), `env` exports
+  `CODEX_PROFILE_COLOR`, Raycast's Open Profile tints each profile's icon,
+  and `launcher create` defaults to the profile's colour. Launcher colours
+  gain `indigo` and `brown`. Choices are stored privately in `appearance.tsv`
+  and forgotten by `remove`.
+- Added **Quota in menu bar**, an opt-in gear-menu toggle that shows the
+  lowest remaining Codex quota beside the menu-bar icon and keeps usage
+  current with the same five-minute background read as alerts.
+- A low profile row in the macOS menu now names a healthier profile, such as
+  `5h limit low · personal has 70%`, using the same fresh-reading rule as
+  low-quota notifications. It only suggests and never switches profiles.
+- Added an opt-in **Keyboard shortcut ⌃⌥⌘P** in the gear menu that opens the
+  menu from any app. It needs no Accessibility permission, stays off by
+  default, follows the keyboard layout's P, and is refused with a message
+  when another app holds the keys.
+
 ### Changed
 
+- Redesigned the project website as a dark ASCII page drawn live with WebGL:
+  an orbiting planet with one moon per profile, live phase moons for each
+  Codex home, an install trajectory and a dawn horizon, all reacting to the
+  cursor. The menu bar section shows the app's current screenshot beside real
+  `codex-profile appearance`, `usage` and `workspace list` output, with
+  matching numbered markers in both. Static ASCII art replaces
+  the scenes without WebGL or JavaScript, and the FAQ, project facts and safety
+  boundaries stay in the HTML.
+- Redrew the link preview image to match: the site's ASCII planet and its
+  default, personal and work moons, drawn by the page's own WebGL engine, with
+  the headline and the three Codex homes.
+- Answered the questions people search for on the website and in `llms.txt`:
+  using multiple Codex accounts, how a profile differs from Codex's own
+  `--profile` option, checking usage limits per profile, and why nothing
+  switches accounts automatically. The page description and structured data
+  now state that each profile has its own sign-in and nothing copies
+  `auth.json`.
+- Redesigned the macOS menu around profiles. Each profile now leads a group
+  with its workspaces nested beneath it, replacing the profile filter, and a
+  search selects its first match so Return's target is visible. Clicking a
+  row opens it; ⌘Return and ⌘-click open the other destination, and the gear
+  menu's **Return opens in** replaces the ChatGPT/Terminal control. Rows drop
+  their Open buttons and reveal actions on hover, selection or right-click.
+  Each profile shows its tightest Codex window as a figure and ring, in a
+  darker orange or red when low so the number keeps its contrast, and the
+  profile's actions list every window with its reset time. The popover is
+  360 points wide, and previews render at 2x.
+- Improved search and AI discovery with consistent app/CLI metadata, a real
+  maintainer identity, linked setup and security sources, release-feed
+  discovery, and editorial dates distinct from software release dates.
+  CONTRIBUTING.md now covers the site checks, the GitHub Pages host-root
+  robots.txt and the search console handoff.
+- Allowed raw Markdown source links through release validation while retaining
+  exact release-tag requirements for executable installer references,
+  including percent-encoded installer paths.
 - Made the macOS menu-bar app the README's main entry point, with native
   previews, source installation and menu workflows before the CLI reference.
   Followed Best-README-Template's project, setup and contributor structure.
 - Refined the app introduction with its native icon, a shorter first-run guide
   and expandable CLI details, keeping the menu-bar workflow in focus.
+- Pointed readers who would rather not build the app to the one-command
+  Homebrew or npm CLI install from Getting started, and removed a stale note
+  that the `v1.3.0` release tag was unpublished.
+- Refined the macOS menu's typography and rhythm. One type scale lets weight
+  carry the hierarchy, every row is 48 points high, profiles get monogram
+  marks and workspaces folder tiles, and the quota column sets a quieter
+  percent sign. Hover and keyboard selection use an inset rounded plate, rules
+  start at the title column and step aside beside it, and space rather than
+  rules separates groups.
+- The npm package no longer ships the unused `docs/welcome.svg`.
+
+### Fixed
+
+- `launcher remove` now clears a launcher record it cannot read, such as one
+  created under a different `CODEX_PROFILE_LAUNCHER_ROOT`, so `remove` is no
+  longer blocked by it. Only the record is cleared; the app it named is left
+  in place and its path is printed.
+- Launchers keep working after `codex-profile` moves, for example after a Node
+  version switch: when the recorded copy is gone they look in `~/.local/bin`,
+  `/opt/homebrew/bin`, `/usr/local/bin` and the login shell's `PATH`. Existing
+  launchers pick this up when recreated with `launcher create --force`.
+- `usage` no longer counts a reply that arrives in pieces twice towards its
+  1 MiB limit, which could reject a valid reply of around half that size.
+- The macOS menu reads quota from the same replies as the CLI: a reply with
+  only the Codex limit bucket, a window without a numeric `usedPercent`, or an
+  `"error": null` field no longer shows the profile as unavailable.
+- The Raycast extension no longer starts one `codex-profile path` process per
+  profile, and reuses its last reading's profile count instead of running
+  `list` before each quota read.
+- `status --json` stays valid JSON when a profile's status fails or the Codex
+  CLI is missing, and rejects invalid profile names instead of reporting them.
+  Plain `status` reports a missing Codex CLI once instead of running an empty
+  command for every profile.
+- `launcher create` no longer reports success when a build step fails, for
+  example from a copy that is not executable. Its default name now fits profile
+  names that end in `.`, `-` or `_` or are very long; `--force` can change only
+  the letter case of a name on a case-insensitive volume; and an interrupt no
+  longer leaves a half-built bundle in `~/Applications`.
+- `remove` refuses a differently cased spelling of a profile on a
+  case-insensitive volume, which skipped its shared-configuration and
+  workspace-binding checks.
+- An exported `CDPATH` no longer breaks relative workspace paths. `workspace
+  unbind` resolves a deleted folder through its surviving parent, as `bind`
+  recorded it (for example `/tmp` or a symlinked projects folder). `app` never
+  passes a workspace starting with `-` to `open` as an option, and
+  `app-instance` or `app --instance` without a profile opens the picker as
+  documented.
+- `doctor --json` reports unreadable workspace state instead of exiting with
+  no output.
+- Two commands reclaiming the same stale state lock can no longer both
+  proceed, and a lock with no recorded owner explains how to recover.
+- `env` and `use` refuse a symlinked profile home, as every other command does.
+- The Bash and Zsh `--prompt` indicator removes stale `[codex:…]` prefixes
+  that tools such as Python venv restore with their saved prompt.
+- `upgrade --prefix` resolves a relative prefix from the current directory
+  instead of the upgrade cache, and `upgrade --ref` refuses a name that is not
+  a commit instead of restoring a path with that name.
+- Zsh completions saved as `_codex-profile` complete on every Tab instead of
+  every other one, and `doctor` completion offers `-j`. Help lists the
+  update-check environment variables.
+- Menu-bar low-quota alerts no longer take a reading that is still refreshing
+  as the baseline when another profile's reading arrives first, which could
+  notify as soon as alerts were turned on.
+- Raycast: a usage timeout is reported as a timeout, Open Workspace clears a
+  profile filter whose last binding was removed, and copied commands use the
+  `codex-profile` the extension found, including the menu-bar app's copy.
+- Release automation: the AUR clean build now fails on namcap errors, and the
+  Pages check reads the whole site before searching it. The outreach tracker
+  accepts plain HTTP only for exactly `127.0.0.1`, and `list --owned false`
+  lists unowned targets.
+
+### Security
+
+- Terminal launches from the menu-bar app and Raycast quote profile names and
+  folder paths so fish reads them literally. AppleScript's `quoted form of` is
+  POSIX-only, so under fish a folder name containing a backslash and a quote
+  could run the rest of the name as commands.
+- `clone-config` also refuses files with names such as `BRAVE_KEY` or
+  `GITHUB_PAT`, `key` or `dsn` entries, credentials in URLs and common token
+  prefixes, and its message and documentation now say it matches text anywhere
+  in the file.
+- `scripts/release/set-npm-token.sh` hands the token to npm on standard input
+  instead of `env`'s argument list, where `ps` and exec audit logs could see it.
+
+### Documented
+
+- The network model now includes the GitHub Releases request that `upgrade`
+  and `upgrade --dry-run` make, and the update check is described by whether
+  output is a terminal. Corrected the `setup` defaults, plain `doctor` exit
+  status, `list` output, launcher target and `usage` exit status, added
+  maintenance commands to `llms.txt`, named the `USAGE.md` command reference in
+  the sync rules, and noted that `main` must not move during a release.
+
+### Tests
+
+- Native tests tag their throwaway defaults suites and remove them afterwards,
+  instead of leaving an empty plist in `~/Library/Preferences` on every run.
 
 ## 1.3.0 - 2026-10-12
 

@@ -65,6 +65,9 @@ codex-profile cli work exec "run tests and summarize failures"
 In a terminal, `codex-profile cli` or `codex-profile app` with no arguments
 shows a picker of initialized profiles. Use Up/Down to select and Enter to
 launch. Type part of a name to filter the list; Backspace removes characters.
+Ctrl-X or Delete removes the selected profile: the picker hands it to
+`codex-profile remove`, which asks you to type the name, then shows the
+updated list. `default` (`~/.codex`) is never offered there.
 Escape or Ctrl-C cancels; Ctrl-C returns exit status 130. The nearest
 workspace-bound profile and current shell profile are marked separately.
 The initial selection prefers the bound profile, then a valid initialized
@@ -348,7 +351,9 @@ when not `ok`, and `windows` with `duration_mins`, `used_percent`,
 `remaining_percent` and `resets_at` (Unix seconds); durations and reset times
 may be `null`. The command reports quota only: it never switches profiles.
 
-Ordinary `doctor` remains informational. `doctor --check` exits nonzero when
+Ordinary `doctor` does not fail on unhealthy local state; it exits nonzero only
+when a profile's `codex login status` fails unexpectedly, as `status` does.
+`doctor --check` exits nonzero when
 the CLI is missing, status collection fails, workspace state is invalid or
 stale, or private profile state is linked; JSON includes top-level `healthy`
 and workspace `schema_version` fields for automation.
@@ -374,6 +379,30 @@ initialized.
   Account identity still must be verified in the relevant UI.
 - Opening a named window never quits the stock window or another profile.
 
+### Give each profile a colour and symbol
+
+Each profile has one colour and symbol that the menu-bar app, the shell
+prompt, Raycast and new launchers all use, so `work` looks the same
+everywhere:
+
+```sh
+codex-profile appearance
+codex-profile appearance work --color teal --symbol briefcase
+codex-profile appearance work --reset
+codex-profile appearance --json
+```
+
+Without a choice, `default` is `graphite` and every other profile takes a
+stable colour from its name, so it never changes between launches or when
+you add profiles; the symbol is the profile's initial (`monogram`). Colours
+are `blue`, `indigo`, `purple`, `pink`, `teal`, `green`, `brown` and
+`graphite`; red, orange and yellow are left out because the menu-bar app uses
+them for low quota. Symbols are `monogram`, `person`, `house`, `briefcase`,
+`building`, `book`, `flask`, `code`, `terminal`, `globe`, `leaf` and `bolt`.
+Choices are stored privately in `appearance.tsv` beside the workspace
+bindings, and `remove` forgets a removed profile's choice. The command never
+reads authentication data.
+
 ### Add named, color-coded macOS launchers
 
 Create small launcher apps for profiles you want to distinguish in Finder,
@@ -386,15 +415,18 @@ codex-profile launcher list
 codex-profile launcher path personal
 ```
 
-Supported colors are `blue`, `green`, `teal`, `purple`, `pink`, `red`,
-`orange`, and `graphite`. Launchers are stored in `~/Applications` by default;
+A launcher takes the profile's colour by default. `--color` accepts the
+profile colours plus `red` and `orange`. Launchers are stored in `~/Applications` by default;
 set `CODEX_PROFILE_LAUNCHER_ROOT` to use another directory. Creation derives a
 deterministically tinted icon from the installed ChatGPT artwork on the local
 Mac. The project does not redistribute that artwork.
 
-Each generated app is a small unsigned shell launcher. It calls
-`codex-profile app <profile>` and leaves the installed, signed ChatGPT bundle
-untouched. Its custom name and icon appear on the launcher in Finder,
+Each generated app is a small unsigned shell launcher. It runs `app <profile>`
+through the absolute path of the `codex-profile` that created it; if that copy
+has moved, for example after a Node version switch, it looks in
+`~/.local/bin`, `/opt/homebrew/bin`, `/usr/local/bin` and then the login
+shell's `PATH`. It leaves the installed, signed ChatGPT bundle untouched. Its
+custom name and icon appear on the launcher in Finder,
 Launchpad, and when pinned to the Dock. After launch, the active ChatGPT process
 keeps ChatGPT's native name and icon because macOS is running the original
 signed app.
@@ -413,7 +445,10 @@ Deleting a generated launcher in Finder is safe. `launcher list` reports the
 stale record on stderr and keeps listing the healthy launchers, `launcher
 create` rebuilds the missing app, and `launcher remove` clears the leftover
 record. A launcher path that exists but belongs to another profile is still
-refused rather than overwritten.
+refused rather than overwritten. A record that cannot be read, such as one
+created under a different `CODEX_PROFILE_LAUNCHER_ROOT`, blocks profile
+removal until `launcher remove` clears it; that clears only the record, prints
+the app path it named, and leaves any app in place.
 
 #### Deprecated compatibility spellings
 
@@ -433,9 +468,36 @@ scripts should use `codex-profile app <name> [workspace]`.
 ### Use the macOS menu-bar app
 
 The optional **Codex Profiles.app** opens profiles and bound projects from the
-menu bar and shows each profile's remaining Codex CLI quota. Build it from a
-source checkout on macOS 13 or newer with the Xcode Command Line Tools, which
-include Swift (`xcode-select --install`):
+menu bar and shows each profile's remaining Codex CLI quota. It runs on macOS
+13 or newer. Build and install it on your Mac with the Xcode Command Line
+Tools, which include Swift (`xcode-select --install`); Xcode is not needed:
+
+```sh
+codex-profile menu install --dry-run
+codex-profile menu install
+codex-profile menu install --dir ~/Applications
+```
+
+`menu install` builds the release that matches this CLI, `v<version>`, so the
+app bundles the same `codex-profile` version. Like `upgrade`, it requires an
+immutable, final GitHub Release. It makes a shallow clone of that exact tag
+into a temporary folder, without using or changing the upgrade cache, and
+refuses a tag whose CLI declares another version. It runs the release's own
+`scripts/macos/build-menu-app.sh` there, which takes a few minutes, checks
+that the app bundles the tag's `codex-profile`, then moves it into place.
+Without `--dir`, it replaces an existing copy in `/Applications` or
+`~/Applications`; otherwise it installs in `/Applications` when that folder is
+writable and in `~/Applications` when it is not. It warns when another copy
+stays in one of those folders. It refuses to replace a bundle that is not
+Codex Profiles or a copy that is running, so quit the app from its gear menu
+first, and a failed build leaves the installed copy unchanged. After upgrading
+the CLI, run it again to rebuild the app.
+
+An app built on your Mac is not quarantined, so Gatekeeper does not assess it
+when it opens. It is still unsigned, so do not copy it to another Mac. The
+command never signs the app or changes its extended attributes.
+
+From a source checkout, `make menu-app` builds the same app into `build/macos`:
 
 ```sh
 make menu-app
@@ -443,8 +505,8 @@ open "build/macos/Codex Profiles.app"
 make menu-dmg   # optional: unsigned disk image with an Applications shortcut
 ```
 
-Move the app to Applications before turning on **Open at Login** in its gear
-menu. It includes its own `codex-profile`, so this tool needs no separate
+Keep the app in Applications or ~/Applications before turning on **Open at
+Login** in its gear menu. It includes its own `codex-profile`, so this tool needs no separate
 installation, but Terminal launches, Codex CLI sign-in and quota readings use
 the official Codex CLI. Quota belongs to each profile's Codex CLI sign-in; a
 named ChatGPT window may use a different account. The app never reads tokens
@@ -505,7 +567,7 @@ codex-profile use work
 ```
 
 Activation exports functional `CODEX_HOME` and informational
-`CODEX_PROFILE_NAME`. It affects subsequent Codex CLI commands in that shell,
+`CODEX_PROFILE_NAME` and `CODEX_PROFILE_COLOR`. It affects subsequent Codex CLI commands in that shell,
 not an existing ChatGPT window. Open a new shell or unset both variables to
 deactivate.
 
@@ -520,9 +582,11 @@ eval "$(codex-profile shell-init zsh --prompt)"
 codex-profile shell-init fish --prompt | source
 ```
 
-The dynamic prefix, for example `[codex:work]`, appears only when
-`CODEX_PROFILE_NAME` matches the selected managed `CODEX_HOME`. It follows
-profile changes and disappears when activation is unset or inconsistent.
+The dynamic prefix, for example `● [codex:work]`, appears only when
+`CODEX_PROFILE_NAME` matches the selected managed `CODEX_HOME`. The dot takes
+the profile's colour from `CODEX_PROFILE_COLOR`, so the prompt never runs the
+CLI; set `NO_COLOR=1` to leave it out. The prefix follows profile changes and
+disappears when activation is unset or inconsistent.
 Your existing prompt is preserved; `shell-init` never edits startup files.
 
 Add `--completions` to load tab completion at the same time:
@@ -588,7 +652,9 @@ codex-profile clone-config personal work --force
 
 Only root-level `config.toml` and `AGENTS.md` are eligible. The command never
 copies `auth.json`, sessions, plugins, logs, caches, Electron data, or
-directories, and it refuses sensitive-looking configuration keys.
+directories, and it refuses a file containing sensitive-looking text anywhere,
+including prose: words such as auth, token, secret, password or key,
+credentials in URLs, and common token prefixes.
 
 ### Upgrade a source installation
 
@@ -596,7 +662,7 @@ directories, and it refuses sensitive-looking configuration keys.
 codex-profile upgrade --dry-run
 codex-profile upgrade
 codex-profile upgrade --prefix /usr/local
-codex-profile upgrade --ref v1.3.0
+codex-profile upgrade --ref v1.5.0
 codex-profile upgrade --ref main
 ```
 
@@ -678,6 +744,7 @@ codex-profile init <profile> [--share-with <source-profile>]
 codex-profile setup <profile>
 codex-profile detach <profile>
 codex-profile remove <profile> [--yes]
+codex-profile appearance [profile] [--color <color>] [--symbol <symbol>] [--reset] [--json]
 codex-profile launcher create <profile> [--name <display-name>] [--color <color>] [--force]
 codex-profile launcher list [--json]
 codex-profile launcher path <profile>
@@ -702,6 +769,7 @@ codex-profile doctor [--json] [--check]
 codex-profile completions <bash|zsh|fish>
 codex-profile shell-init <bash|zsh|fish> [--prompt] [--completions]
 codex-profile upgrade [--dry-run] [--prefix <path>] [--ref <git-ref>]
+codex-profile menu install [--dry-run] [--dir <path>]
 codex-profile version
 codex-profile --version
 codex-profile help [command [subcommand]]
@@ -731,11 +799,12 @@ launch or log mode.
 | `CODEX_PROFILE_USAGE_TIMEOUT` | Seconds `usage` waits for each profile's quota read, from 1 to 999; default `10`. |
 | `CODEX_CLI` | Use a specific Codex CLI. An invalid explicit override fails instead of silently selecting another binary. |
 | `CODEX_BUNDLED_CLI` | Optional fallback Codex CLI checked after `PATH` and before the selected app's bundled CLI. |
-| `CODEX_PROFILE_CONFIG_HOME` | Override the private, versioned state directory containing workspace bindings, guard mode, and launcher metadata. |
+| `CODEX_PROFILE_CONFIG_HOME` | Override the private, versioned state directory containing workspace bindings, guard mode, profile appearances, and launcher metadata. |
 | `CODEX_PROFILE_LAUNCHER_ROOT` | Override the macOS launcher install directory (default: `~/Applications`). |
-| `CODEX_PROFILE_UPGRADE_REPO` | Override the source-upgrade repository. |
+| `CODEX_PROFILE_UPGRADE_REPO` | Override the repository used by source upgrade and `menu install`. |
 | `CODEX_PROFILE_UPGRADE_REF` | Override the upgrade git ref; defaults to the latest immutable release. |
 | `CODEX_PROFILE_UPGRADE_RELEASE_URL` | Override the latest-release metadata URL. |
+| `CODEX_PROFILE_MENU_RELEASE_URL` | Override the release metadata URL `menu install` checks; defaults to the GitHub Release for this version. Set it as well when `CODEX_PROFILE_UPGRADE_REPO` points elsewhere; otherwise `menu install` refuses to build. |
 | `CODEX_PROFILE_UPGRADE_CACHE` | Override the source-upgrade cache. |
 | `CODEX_PROFILE_UPGRADE_PREFIX` | Override the source-upgrade install prefix. |
 | `CODEX_PROFILE_NO_UPDATE_CHECK` | Disable update checks; `DO_NOT_TRACK` is also honored. |
@@ -767,8 +836,9 @@ codex-profile cli work --help
 
 ## Update checks
 
-Interactive terminal runs check the npm registry at most once per day and use
-a local cache. Scripts, pipes, CI, and JSON output remain quiet. The request
+Runs whose standard output is a terminal check the npm registry at most once
+per day and use a local cache. Pipes, captured output, runs without a terminal
+such as most CI, and JSON output remain quiet. The request
 contains no profile data; disable it with `CODEX_PROFILE_NO_UPDATE_CHECK=1` or
 `DO_NOT_TRACK=1`. See [SECURITY.md](SECURITY.md) for the complete network model.
 
@@ -777,7 +847,7 @@ contains no profile data; disable it with `CODEX_PROFILE_NO_UPDATE_CHECK=1` or
 CLI-oriented commands and launcher inspection are tested on macOS and Ubuntu/Linux:
 
 ```text
-cli login init setup detach remove workspace run status path env use logs clone-config list doctor completions shell-init upgrade version help
+cli login init setup detach remove workspace run status usage path env use logs clone-config list doctor completions shell-init upgrade version help
 ```
 
 `app` and `launcher create` are macOS-only. They detect the installed integrated `ChatGPT.app` and
@@ -786,7 +856,8 @@ opens the original signed app with a profile-specific environment and user-data
 directory; it never copies or re-signs an application bundle.
 
 The optional [menu-bar app](#use-the-macos-menu-bar-app) requires macOS 13 or
-newer and runs on Apple silicon and Intel.
+newer and runs on Apple silicon and Intel. `menu install`, which builds it,
+is macOS-only.
 
 ## Security and privacy model
 

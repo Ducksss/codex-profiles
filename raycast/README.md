@@ -13,10 +13,13 @@ Community-maintained; not affiliated with OpenAI.
 Lists initialized profiles. Return opens the profile's ChatGPT window;
 ⌘Return opens Codex CLI for it in Terminal. It also copies the profile's
 `CODEX_HOME` path, shows it in Finder, or starts Codex CLI sign-in, and shows
-each profile's lowest remaining quota when a reading is available.
+each profile's lowest remaining quota when a reading is available. Each
+profile's icon takes the colour set with `codex-profile appearance`, the same
+one the menu bar app shows; an older codex-profile without that command keeps
+plain icons.
 
-Uses `list`, `path <profile>`, `app <profile>`, `cli <profile>`,
-`login <profile>` and `usage --json`.
+Uses `list`, `path <profile>`, `appearance --json`, `app <profile>`,
+`cli <profile>`, `login <profile>` and `usage --json`.
 
 ### Open Workspace
 
@@ -96,9 +99,9 @@ launches) run
 `codex-profile` directly with an argument list, never through a shell, and
 without `CODEX_ACCESS_TOKEN`, `CODEX_API_KEY` or `OPENAI_API_KEY`. Terminal
 launches ask Terminal to run `codex-profile cli` or `codex-profile login` in
-a new window, in your own shell and its environment; the command is built
-with AppleScript's `quoted form of`, so profile names and folder paths are
-never interpreted by the shell. When no install is found in the usual
+a new window, in your own shell and its environment; profile names and
+folder paths are single-quoted the way sh, bash, zsh and fish all read
+literally, so they are never interpreted by the shell. When no install is found in the usual
 locations, discovery runs your login shell with the fixed command
 `command -v codex-profile`.
 

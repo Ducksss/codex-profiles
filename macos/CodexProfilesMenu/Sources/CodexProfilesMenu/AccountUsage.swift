@@ -87,19 +87,31 @@ enum UsageFormat {
 struct CodexRateLimits: Equatable, Sendable {
     let windows: [RateLimitWindow]
 
+    /// Accepts what `codex-profile usage` accepts: the Codex bucket or the
+    /// legacy snapshot, skipping a window without a numeric usedPercent.
     static func decode(_ data: Data) throws -> Self {
         struct Snapshot: Decodable {
             let primary: RateLimitWindow?
             let secondary: RateLimitWindow?
-            let limitId: String?
+            /// False when limitId names another limit or is not a string.
+            let isCodex: Bool
+
+            enum CodingKeys: String, CodingKey { case primary, secondary, limitId }
+
+            init(from decoder: Decoder) throws {
+                let container = try decoder.container(keyedBy: CodingKeys.self)
+                primary = try? container.decodeIfPresent(RateLimitWindow.self, forKey: .primary)
+                secondary = try? container.decodeIfPresent(RateLimitWindow.self, forKey: .secondary)
+                isCodex = (try? container.decodeNil(forKey: .limitId)) ?? true
+                    || (try? container.decode(String.self, forKey: .limitId)) == "codex"
+            }
         }
         struct Response: Decodable {
-            let rateLimits: Snapshot
+            let rateLimits: Snapshot?
             let rateLimitsByLimitId: [String: Snapshot]?
         }
         let response = try JSONDecoder().decode(Response.self, from: data)
-        let snapshot = response.rateLimitsByLimitId?["codex"] ?? response.rateLimits
-        guard snapshot.limitId == nil || snapshot.limitId == "codex" else {
+        guard let snapshot = response.rateLimitsByLimitId?["codex"] ?? response.rateLimits, snapshot.isCodex else {
             throw UsageReadError.unavailable
         }
         let windows = [snapshot.primary, snapshot.secondary].compactMap { $0 }
@@ -132,10 +144,10 @@ struct UsageState: Equatable {
         return nil
     }
 
-    /// The window that blocks first, once it is low enough to mention.
-    func constrainingWindow(at date: Date) -> RateLimitWindow? {
+    /// The window that blocks first. A passed reset leaves no current figure.
+    func tightestWindow(at date: Date) -> RateLimitWindow? {
         limits?.windows
-            .filter { !$0.hasReset(at: date) && $0.level != .normal }
+            .filter { !$0.hasReset(at: date) }
             .min { lhs, rhs in
                 lhs.remainingPercent != rhs.remainingPercent
                     ? lhs.remainingPercent < rhs.remainingPercent
@@ -143,11 +155,19 @@ struct UsageState: Equatable {
             }
     }
 
-    /// A compact row summary such as "5h limit low · resets in 1h 12m".
-    func summary(at date: Date = Date()) -> String? {
+    /// The window that blocks first, once it is low enough to mention.
+    func constrainingWindow(at date: Date) -> RateLimitWindow? {
+        tightestWindow(at: date).flatMap { $0.level == .normal ? nil : $0 }
+    }
+
+    /// A compact row summary such as "5h limit low · resets in 1h 12m". A
+    /// healthier profile, when there is one, takes the countdown's place,
+    /// which the tooltip and the actions menu still give.
+    func summary(at date: Date = Date(), headroom: QuotaHeadroom? = nil) -> String? {
         guard let window = constrainingWindow(at: date) else { return nil }
         let name = window.durationLabel.map { "\($0) limit" } ?? "Limit"
         let state = window.remainingPercent == 0 ? "reached" : "low"
+        if let headroom { return "\(name) \(state) · \(headroom.profile) has \(headroom.remainingPercent)%" }
         guard let resetsAt = window.resetsAt else { return "\(name) \(state)" }
         let countdown = UsageFormat.countdown(to: Date(timeIntervalSince1970: resetsAt), from: date, style: .abbreviated)
         return "\(name) \(state) · resets in \(countdown)"
@@ -309,7 +329,9 @@ private final class AccountUsageReader: @unchecked Sendable {
                     }
                     // Ignore asynchronous notifications and unrelated replies.
                     guard message["method"] == nil, let responseID = message["id"] as? Int, responseID == id else { continue }
-                    guard message["error"] == nil, let result = message["result"] as? [String: Any] else {
+                    // "error": null is no error, as in the CLI's reader.
+                    guard message["error"] == nil || message["error"] is NSNull,
+                          let result = message["result"] as? [String: Any] else {
                         throw UsageReadError.unavailable
                     }
                     return try JSONSerialization.data(withJSONObject: result)

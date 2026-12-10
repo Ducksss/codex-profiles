@@ -27,7 +27,16 @@ if [[ "$(uname -s)" != "Darwin" ]] || ! command -v swiftc >/dev/null 2>&1; then
 fi
 
 TMP_DIR="$(mktemp -d)"
-trap 'rm -rf "$TMP_DIR"' EXIT HUP INT TERM
+# Tests and previews tag their defaults suites with this run. macOS keeps an
+# empty plist for each in the real ~/Library/Preferences even after the domain
+# is removed (HOME does not move it), so sweep exactly this run's files.
+PROFILE_TEST_DEFAULTS_RUN="run$(uuidgen | tr -d '-')"
+export PROFILE_TEST_DEFAULTS_RUN
+cleanup() {
+  rm -rf "$TMP_DIR"
+  rm -f "$HOME/Library/Preferences/"*".$PROFILE_TEST_DEFAULTS_RUN."*.plist
+}
+trap cleanup EXIT HUP INT TERM
 SWIFT_TARGET="$(uname -m)-apple-macosx13.0"
 # Run native tests in French via process-only user-default arguments. CI runs
 # in English, so this catches tests that depend on the machine's language.
@@ -101,6 +110,7 @@ swiftc \
   -o "$TMP_DIR/RenderPreview"
 "$TMP_DIR/RenderPreview" "$TMP_DIR/menu-light.png"
 "$TMP_DIR/RenderPreview" "$TMP_DIR/menu-dark.png" --dark
+"$TMP_DIR/RenderPreview" "$TMP_DIR/menu-appearance.png" --appearance
 printf 'Native light and dark preview backdrop checks passed.\n'
 
 MENU_APP_BUILD_DIR="$TMP_DIR/app-build" "$BUILD_SCRIPT"
@@ -109,5 +119,15 @@ APP_DIR="$TMP_DIR/app-build/Codex Profiles.app"
 [[ -x "$APP_DIR/Contents/MacOS/CodexProfilesMenu" ]]
 [[ -x "$APP_DIR/Contents/Resources/bin/codex-profile" ]]
 [[ "$(/usr/libexec/PlistBuddy -c 'Print :LSUIElement' "$APP_DIR/Contents/Info.plist")" == "true" ]]
+# `menu install` relies on both: Gatekeeper assesses only quarantined apps,
+# and the app's version is the version of the CLI it bundles.
+APP_ATTRIBUTES="$(find "$APP_DIR" -exec xattr {} +)"
+if [[ "$APP_ATTRIBUTES" == *com.apple.quarantine* ]]; then
+  printf 'The local build is quarantined:\n%s\n' "$APP_ATTRIBUTES" >&2
+  exit 1
+fi
+cmp -s "$ROOT_DIR/bin/codex-profile" "$APP_DIR/Contents/Resources/bin/codex-profile"
+[[ "$("$APP_DIR/Contents/Resources/bin/codex-profile" version)" == \
+  "codex-profile $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP_DIR/Contents/Info.plist")" ]]
 
 printf 'Native menu app tests passed.\n'
