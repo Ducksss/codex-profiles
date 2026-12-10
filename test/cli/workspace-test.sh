@@ -242,7 +242,7 @@ test_workspace_uses_xdg_config_and_manages_guard_mode() {
   assert_status 1
   assert_contains "No exact workspace binding"
 
-  if find "$config" -maxdepth 1 -name '*.tmp.*' | grep -q .; then
+  if grep -q . < <(find "$config" -maxdepth 1 -name '*.tmp.*'); then
     fail "workspace mutation left temporary files behind"
   fi
 
