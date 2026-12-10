@@ -3325,7 +3325,7 @@ usage_await_reply() {
     # Checked on every line so a steady stream of other messages cannot
     # outlast the timeout.
     if [[ "$SECONDS" -ge "$USAGE_DEADLINE" ]]; then
-      USAGE_REPLY=timeout
+      USAGE_REPLY="timeout"
       return 0
     fi
     if IFS= read -r line <&4; then
