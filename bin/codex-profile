@@ -1095,7 +1095,19 @@ state_lock_acquire() {
   max_attempts="${CODEX_PROFILE_LOCK_ATTEMPTS:-30}"
   [[ "$max_attempts" =~ ^[1-9][0-9]*$ ]] || max_attempts=30
 
-  while ! (umask 077 && mkdir "$STATE_LOCK_DIR") 2> /dev/null; do
+  while true; do
+    if (umask 077 && mkdir "$STATE_LOCK_DIR") 2> /dev/null; then
+      # mkdir alone does not prove ownership: uutils mkdir 0.10, the default on
+      # Ubuntu 26.04, lets two racing callers both succeed. Bash opens the
+      # owner file with O_EXCL under noclobber, so only one caller claims it.
+      if (umask 077 && set -o noclobber && printf '%s\n' "$$" > "$STATE_LOCK_DIR/pid") 2> /dev/null; then
+        break
+      fi
+      if [[ ! -e "$STATE_LOCK_DIR/pid" && ! -L "$STATE_LOCK_DIR/pid" ]]; then
+        rmdir "$STATE_LOCK_DIR" 2> /dev/null || true
+        die "Cannot record state mutation lock owner: $STATE_LOCK_DIR"
+      fi
+    fi
     [[ -d "$STATE_LOCK_DIR" && ! -L "$STATE_LOCK_DIR" ]] || \
       die "Refusing unsafe state mutation lock path: $STATE_LOCK_DIR"
     owner=""
@@ -1120,10 +1132,6 @@ state_lock_acquire() {
   STATE_LOCK_HELD=yes
   trap state_lock_release EXIT
   trap 'state_lock_release; exit 1' HUP INT TERM
-  if ! printf '%s\n' "$$" > "$STATE_LOCK_DIR/pid"; then
-    state_lock_release
-    die "Cannot record state mutation lock owner: $STATE_LOCK_DIR"
-  fi
   chmod 600 "$STATE_LOCK_DIR/pid" || {
     state_lock_release
     die "Cannot protect state mutation lock owner: $STATE_LOCK_DIR/pid"

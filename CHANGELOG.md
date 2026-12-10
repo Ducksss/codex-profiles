@@ -7,7 +7,7 @@ and this project follows semantic versioning for tagged releases.
 
 ## Unreleased
 
-## 1.5.0 - 2026-11-04
+## 1.5.0 - 2026-12-10
 
 ### Added
 
@@ -33,6 +33,14 @@ and this project follows semantic versioning for tagged releases.
   `codex-profile remove`, which asks for the name to be typed, then returns to
   the updated list; a mismatch or refusal keeps the profile. `default`, the
   stock `~/.codex`, is not offered.
+
+### Fixed
+
+- Two commands that changed profile or workspace state at the same moment
+  could both take the state lock on Ubuntu 25.10 and 26.04, and one change
+  could then overwrite the other. Those releases ship uutils `mkdir`, which
+  lets two racing callers both create the lock directory. The lock owner is
+  now claimed with an exclusive file create, which only one caller can win.
 
 ## 1.4.0 - 2026-11-03
 
