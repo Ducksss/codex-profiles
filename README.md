@@ -6,9 +6,9 @@
   <h1>Codex Profiles</h1>
 
   <p>
-    <strong>A native macOS menu bar app for your Codex profiles.</strong>
+    <strong>Keep your personal and work ChatGPT windows open side by side on one Mac.</strong>
     <br />
-    Open separate ChatGPT windows, check Codex quota and get back to your projects.
+    A native macOS menu bar app that opens each Codex profile in its own window, shows its quota and gets you back to your projects.
   </p>
 
   <p>
@@ -28,11 +28,20 @@
 
 <p align="center">
   <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://github.com/Ducksss/codex-profiles/raw/refs/heads/main/docs/readme-windows-dark.png">
+    <img src="https://github.com/Ducksss/codex-profiles/raw/refs/heads/main/docs/readme-windows-light.png" width="880" alt="Two ChatGPT windows open side by side on one Mac. The left window belongs to the personal profile and the right window to the work profile. Each has its own projects, its own account and its own Codex home.">
+  </picture>
+  <br />
+  <sub>Illustration with sample content. Each profile opens its own window with its own sign-in, projects and Codex home.</sub>
+</p>
+
+<p align="center">
+  <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://github.com/Ducksss/codex-profiles/raw/refs/heads/main/macos/CodexProfilesMenu/Previews/menu-dark.png">
     <img src="https://github.com/Ducksss/codex-profiles/raw/refs/heads/main/macos/CodexProfilesMenu/Previews/menu-light.png" width="360" alt="Codex Profiles menu with default, personal and work profiles, each in its own colour and symbol and showing its remaining Codex quota beside a ring, and project shortcuts nested under their profiles.">
   </picture>
   <br />
-  <sub>Actual AppKit view with sample quota values. Light and dark appearance follow macOS.</sub>
+  <sub>The menu that opens them. Actual AppKit view with sample quota values. Light and dark appearance follow macOS.</sub>
 </p>
 
 <details>

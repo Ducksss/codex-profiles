@@ -248,7 +248,7 @@ if grep -F $'\tmakedepends = git' packaging/aur/.SRCINFO > /dev/null; then
   fail ".SRCINFO must not require git"
 fi
 
-if install --version 2> /dev/null | grep -q 'GNU coreutils'; then
+if grep -q 'GNU coreutils' < <(install --version 2> /dev/null); then
   tmp="$(mktemp -d)"
   trap 'rm -rf "$tmp"' EXIT
   cp "$ROOT_DIR/bin/codex-profile" "$tmp/codex-profile-$version"

@@ -183,7 +183,7 @@ test_launcher_cleans_up_a_failed_icon_build() {
   assert_status 1
   assert_contains "Cannot build launcher for profile 'personal'"
   [[ ! -e "$tmp/apps/ChatGPT Personal.app" ]] || fail "failed build installed a launcher"
-  if find "$tmp/apps" -maxdepth 1 -name '.codex-profile-launcher.*' | grep -q .; then
+  if grep -q . < <(find "$tmp/apps" -maxdepth 1 -name '.codex-profile-launcher.*'); then
     fail "failed build left a temporary launcher directory"
   fi
 

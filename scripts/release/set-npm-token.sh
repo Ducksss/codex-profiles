@@ -133,8 +133,8 @@ token=""
 updated="$(gh secret list --repo "$repository" --json name,updatedAt \
   --jq '.[] | select(.name == "NPM_TOKEN") | .updatedAt' 2> /dev/null || true)"
 printf 'Updated NPM_TOKEN on %s%s.\n' "$repository" "${updated:+ at $updated}"
-if gh secret list --repo "$repository" --env release --json name \
-  --jq '.[].name' 2> /dev/null | grep -qx NPM_TOKEN; then
+if grep -qx NPM_TOKEN < <(gh secret list --repo "$repository" --env release --json name \
+  --jq '.[].name' 2> /dev/null); then
   printf 'Warning: the release environment has its own NPM_TOKEN, which overrides this repository secret.\n' >&2
 fi
 printf 'Next: run the Release workflow as a dry run to confirm preflight passes.\n'

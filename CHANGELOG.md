@@ -15,6 +15,11 @@ and this project follows semantic versioning for tagged releases.
   `menu_dmg` input, on by default, controls this, and dry runs notarise too.
   `make menu-dmg` also accepts an App Store Connect API key for notarisation.
 
+### Changed
+
+- The README opens with an illustration of two profile windows side by side,
+  with a light and a dark version, and states that benefit in its first line.
+
 ## 1.5.0 - 2026-12-10
 
 ### Added
