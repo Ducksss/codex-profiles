@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="500" height="264" viewBox="0 0 500 264" role="img" aria-labelledby="title desc">
+  <title id="title">Codex CLI profile picker</title>
+  <desc id="desc">Running codex-profile cli in the billing-api project lists personal and work. The workspace binding selects work.</desc>
+  <rect width="500" height="264" rx="15" fill="#101820"/>
+  <circle cx="26" cy="23" r="6" fill="#ff6b6b"/>
+  <circle cx="46" cy="23" r="6" fill="#ffd166"/>
+  <circle cx="66" cy="23" r="6" fill="#72d6a0"/>
+  <g fill="#e6edf3" font-family="Menlo, Consolas, monospace" font-size="17">
+    <text x="24" y="66"><tspan fill="#98b7de">~/Dev/billing-api</tspan> <tspan fill="#a8b6c4">%</tspan> codex-profile cli</text>
+    <text x="24" y="103">Choose a profile:</text>
+    <text x="24" y="129">Up/Down: select&#160;&#160;Enter: launch</text>
+    <text x="24" y="155">Type: filter&#160;&#160;Ctrl-X: remove&#160;&#160;Esc: cancel</text>
+    <text x="24" y="181">Filter:</text>
+    <text x="24" y="207">&#160;&#160;1) personal</text>
+    <text x="24" y="233" fill="#6edee5" font-weight="bold">&gt; 2) work (workspace)</text>
+  </g>
+</svg>
