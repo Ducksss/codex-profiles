@@ -1,6 +1,6 @@
 # codex-profiles manual
 
-[Back to the quick start](README.md#quick-start) · [Installation](README.md#install)
+[Back to the quick start](README.md#quick-start) · [Installation](README.md#installation)
 
 Detailed workflows, command syntax, configuration, and troubleshooting.
 

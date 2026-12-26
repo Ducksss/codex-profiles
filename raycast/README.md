@@ -52,7 +52,7 @@ numbers; you choose what to open.
 
 ## Requirements
 
-- macOS with [codex-profile](https://github.com/Ducksss/codex-profiles#install)
+- macOS with [codex-profile](https://github.com/Ducksss/codex-profiles#installation)
   installed, or the Codex Profiles menu bar app, which includes it, and at
   least one profile created (`codex-profile setup work`).
 - The ChatGPT desktop app for ChatGPT launches, and OpenAI's Codex CLI for

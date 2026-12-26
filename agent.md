@@ -60,7 +60,7 @@ The npm package name is singular. It installs both `codex-profile` and
 `codex-profiles`; the plural npm package belongs to another project.
 
 For the standalone, Nix, or source installation, use the current commands in
-the [README](README.md#install). Do not clone the repository merely to install
+the [README](README.md#installation). Do not clone the repository merely to install
 the command when a supported package or standalone method is available.
 
 The runtime needs Bash. CLI workflows also need a healthy upstream Codex CLI,

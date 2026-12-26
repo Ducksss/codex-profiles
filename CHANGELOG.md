@@ -9,8 +9,9 @@ and this project follows semantic versioning for tagged releases.
 
 ### Changed
 
-- The README opens with an illustration of two profile windows side by side,
-  with a light and a dark version, and states that benefit in its first line.
+- The README follows Best-README-Template and restores the original Codex
+  Desktop screenshot with both account panels open and private details
+  hidden. The Usage section shows the Mac menu and terminal profile picker.
 
 ## 1.5.0 - 2026-12-10
 
